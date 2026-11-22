@@ -1,0 +1,37 @@
+# .NET build outputs
+**/bin/
+**/obj/
+**/publish/
+
+# Development tools
+.vs/
+.vscode/
+.idea/
+
+# Version control
+.git/
+.gitignore
+
+# Documentation and GitHub automation
+.github/
+docs/
+
+# Tests (not needed in production image)
+**/TestResults/
+coverage/
+coverage-report/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+**/appsettings.Development.local.json
+**/appsettings.Local.json
+**/secrets.json
+**/*.pfx
+**/*.p12
+
+# Other unnecessary files
+**/*.log
+**/*.tmp
+**/*.bak
