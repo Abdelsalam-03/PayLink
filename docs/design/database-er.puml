@@ -1,0 +1,6 @@
+' TODO — Database ER Diagram — at least ten relational tables
+' Replace this placeholder with the team's reviewed PlantUML diagram.
+@startuml
+title Database ER Diagram — at least ten relational tables
+' TODO: add actors/classes/entities/states/messages as appropriate.
+@enduml

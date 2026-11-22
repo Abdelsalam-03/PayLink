@@ -1,0 +1,6 @@
+' TODO — Pay a Bill Sequence Diagram
+' Replace this placeholder with the team's reviewed PlantUML diagram.
+@startuml
+title Pay a Bill Sequence Diagram
+' TODO: add actors/classes/entities/states/messages as appropriate.
+@enduml

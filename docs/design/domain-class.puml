@@ -1,0 +1,6 @@
+' TODO — Domain Class Diagram — business entities and relations
+' Replace this placeholder with the team's reviewed PlantUML diagram.
+@startuml
+title Domain Class Diagram — business entities and relations
+' TODO: add actors/classes/entities/states/messages as appropriate.
+@enduml

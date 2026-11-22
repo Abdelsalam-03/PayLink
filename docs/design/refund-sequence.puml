@@ -1,0 +1,6 @@
+' TODO — Refund a Failed Payment Sequence Diagram
+' Replace this placeholder with the team's reviewed PlantUML diagram.
+@startuml
+title Refund a Failed Payment Sequence Diagram
+' TODO: add actors/classes/entities/states/messages as appropriate.
+@enduml

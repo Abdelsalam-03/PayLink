@@ -1,0 +1,6 @@
+' TODO — Payment State Diagram — section 2.5 transitions
+' Replace this placeholder with the team's reviewed PlantUML diagram.
+@startuml
+title Payment State Diagram — section 2.5 transitions
+' TODO: add actors/classes/entities/states/messages as appropriate.
+@enduml

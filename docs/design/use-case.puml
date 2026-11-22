@@ -1,0 +1,6 @@
+' TODO — Use Case Diagram — actors and system interactions
+' Replace this placeholder with the team's reviewed PlantUML diagram.
+@startuml
+title Use Case Diagram — actors and system interactions
+' TODO: add actors/classes/entities/states/messages as appropriate.
+@enduml
