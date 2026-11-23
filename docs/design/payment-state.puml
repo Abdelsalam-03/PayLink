@@ -1,6 +1,29 @@
-' TODO — Payment State Diagram — section 2.5 transitions
-' Replace this placeholder with the team's reviewed PlantUML diagram.
 @startuml
-title Payment State Diagram — section 2.5 transitions
-' TODO: add actors/classes/entities/states/messages as appropriate.
+title PayLink - Payment State Diagram
+
+[*] --> Initiated : Customer starts payment
+
+Initiated --> FundsHeld : Fraud checks pass &\nwallet has enough funds
+Initiated --> Rejected : Fraud check fails or\ninsufficient funds
+
+FundsHeld --> SentToBiller : Payment request sent\nto biller
+
+SentToBiller --> Completed : Biller confirms payment
+SentToBiller --> Failed : Biller refuses payment
+SentToBiller --> Unknown : No answer within 10s timeout
+
+Unknown --> Completed : Biller later confirms\n(callback, retry 1/5/15m, or settlement file)
+Unknown --> Failed : Biller later refuses or\nreconciliation finds no payment
+
+Failed --> Refunded : Held money released\nback to wallet
+
+Completed --> [*]
+Rejected --> [*]
+Refunded --> [*]
+
+note right of Unknown
+  Never refunded automatically.
+  Money stays held until PayLink
+  is sure the biller did not receive it.
+end note
 @enduml
