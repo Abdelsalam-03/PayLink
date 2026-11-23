@@ -1,6 +1,40 @@
-' TODO — Refund a Failed Payment Sequence Diagram
-' Replace this placeholder with the team's reviewed PlantUML diagram.
 @startuml
-title Refund a Failed Payment Sequence Diagram
-' TODO: add actors/classes/entities/states/messages as appropriate.
+title PayLink - Refund Failed Payment Sequence Diagram
+
+participant "Biller Integration\n(or Reconciliation)" as Trigger
+participant "Payment Processing" as Payment
+participant "Accounts & Wallet\n(Ledger)" as Wallet
+participant "Audit Log" as Audit
+participant "Notifications" as Notify
+actor Customer
+
+alt Live biller refuses payment (from SentToBiller)
+  Trigger -> Payment : Payment refused (error code)
+else Unknown payment confirmed not paid (retry or reconciliation)
+  Trigger -> Payment : Confirmed no payment received
+end
+
+Payment -> Payment : Transition state to Failed
+
+== Release Held Money ==
+Payment -> Wallet : Release held funds (352.50 EGP)
+note right of Wallet
+  Creates a new Ledger entry
+  (held -> available).
+  Never overwrites balance directly.
+end note
+Wallet -> Audit : Record hold release (who, when, why)
+Wallet --> Payment : Hold released
+
+Payment -> Payment : Transition state to Refunded (final)
+
+== Notify Customer ==
+Payment -> Notify : Send failure SMS & push with clear reason
+loop Up to 3 retries if delivery fails
+  Notify -> Customer : Send SMS & push notification
+end
+note right of Notify
+  If all 3 retries fail,
+  mark notification as undelivered.
+end note
 @enduml
