@@ -1,6 +1,70 @@
-' TODO — Pay a Bill Sequence Diagram
-' Replace this placeholder with the team's reviewed PlantUML diagram.
 @startuml
-title Pay a Bill Sequence Diagram
-' TODO: add actors/classes/entities/states/messages as appropriate.
+title PayLink - Pay a Bill Sequence Diagram
+
+actor Customer
+participant "Payment Processing" as Payment
+participant "Accounts & Wallet\n(Ledger)" as Wallet
+participant "Fees & Commissions" as Fees
+participant "Fraud Checks" as Fraud
+participant "Biller Integration\n(Adapter)" as Biller
+participant "Audit Log" as Audit
+participant "Notifications" as Notify
+
+== 1. Login & Bill Inquiry ==
+Customer -> Payment : Login & request bill inquiry (meter number)
+Payment -> Wallet : Check verification level & daily limit\n(Basic: 5,000 EGP / Verified: 30,000 EGP)
+Wallet --> Payment : Account active & limit OK
+Payment -> Biller : Inquire bill (meter number)
+Biller --> Payment : Bill amount due (350.00 EGP)
+Payment -> Fees : Calculate service fee
+Fees --> Payment : Fee = 2.50 EGP (Total = 352.50 EGP)
+Payment --> Customer : Show bill (350.00) + fee (2.50) = 352.50 EGP
+
+== 2. Confirm Payment & Idempotency ==
+Customer -> Payment : Confirm payment (with idempotency key)
+
+alt Duplicate idempotency key
+  Payment --> Customer : Return original payment result (no second charge)
+else New payment request (State: Initiated)
+  Payment -> Fraud : Run checks (daily limit, >5 in 60s velocity, blocked)
+
+  alt Fraud check fails or insufficient wallet balance
+    Fraud --> Payment : Rejected (reason)
+    Payment --> Customer : Payment Rejected (State: Rejected)
+  else Checks pass & balance sufficient
+    Payment -> Wallet : Hold 352.50 EGP (Ledger entry: available -> held)
+    Wallet -> Audit : Record hold (who, when, why)
+    Wallet --> Payment : Funds held (State: FundsHeld)
+
+    == 3. Call Biller ==
+    Payment -> Biller : Send payment with unique reference (State: SentToBiller)
+
+    alt Biller confirms within 10 seconds
+      Biller --> Payment : Confirmed (Paid)
+      Payment -> Wallet : Finalize charge, credit fee income,\nrecord 40% agent commission (if agent)
+      Wallet -> Audit : Record final charge (who, when, why)
+      Payment -> Notify : Send SMS & push receipt (State: Completed)
+      note right of Notify
+        If SMS fails, retry up to 3 times
+        then mark undelivered.
+        Payment still stays Completed.
+      end note
+      Notify --> Customer : SMS & Push receipt
+      Payment --> Customer : Payment Completed
+    else Biller refuses with error code
+      Biller --> Payment : Refused (error code)
+      note right of Payment
+        State becomes Failed.
+        Triggers Refund Failed Payment flow.
+      end note
+    else Timeout (no answer after 10 seconds)
+      Payment --> Customer : Payment is being processed (State: Unknown)
+      note right of Payment
+        Money stays held.
+        Re-query after 1, 5, and 15 min,
+        then wait for nightly reconciliation.
+      end note
+    end
+  end
+end
 @enduml
