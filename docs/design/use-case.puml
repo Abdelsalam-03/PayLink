@@ -1,6 +1,45 @@
-' TODO — Use Case Diagram — actors and system interactions
-' Replace this placeholder with the team's reviewed PlantUML diagram.
 @startuml
-title Use Case Diagram — actors and system interactions
-' TODO: add actors/classes/entities/states/messages as appropriate.
+title PayLink — Use-Case Diagram (FR-15 to FR-21)
+left to right direction
+actor Customer
+actor Agent
+actor "Support employee" as Support
+actor "Product administrator" as Admin
+actor ElectroCo
+actor AquaCo
+actor TopUpNet
+
+rectangle PayLink {
+  usecase "View biller catalog" as UC1
+  usecase "Inquire bill" as UC2
+  usecase "Pay bill" as UC3
+  usecase "Submit agent-assisted payment" as UC4
+  usecase "Receive asynchronous callback" as UC5
+  usecase "Calculate configured fee" as UC6
+  usecase "Apply promotion fee" as UC7
+  usecase "Check payment and daily limits" as UC8
+  usecase "Check velocity and block state" as UC9
+  usecase "Credit agent commission" as UC10
+  usecase "Search exact payment reference" as UC11
+  usecase "View complete payment history" as UC12
+  usecase "Block or unblock account" as UC13
+  usecase "Configure fee and limit rules" as UC14
+}
+
+Customer --> UC1
+Customer --> UC2
+Customer --> UC3
+Agent --> UC4
+Support --> UC11
+Support --> UC12
+Support --> UC13
+Admin --> UC14
+UC3 ..> UC6 : <<include>>
+UC3 ..> UC8 : <<include>>
+UC3 ..> UC9 : <<include>>
+UC4 ..> UC3 : <<include>>
+UC4 ..> UC10 : <<extend>>
+UC6 ..> UC7 : <<include>>
+TopUpNet --> UC5
+UC11 ..> UC12 : <<include>>
 @enduml

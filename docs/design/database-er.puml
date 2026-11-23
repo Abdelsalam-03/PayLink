@@ -1,6 +1,168 @@
-' TODO — Database ER Diagram — at least ten relational tables
-' Replace this placeholder with the team's reviewed PlantUML diagram.
 @startuml
-title Database ER Diagram — at least ten relational tables
-' TODO: add actors/classes/entities/states/messages as appropriate.
+title PayLink — Database ER Diagram (FR-15 to FR-21)
+hide circle
+skinparam linetype ortho
+
+entity account {
+  * account_id : uuid <<PK>>
+  --
+  verification_level : varchar
+  is_active : boolean
+  created_at : timestamptz
+}
+
+entity wallet {
+  * wallet_id : uuid <<PK>>
+  --
+  account_id : uuid <<FK>>
+  available_balance : decimal
+  held_balance : decimal
+  updated_at : timestamptz
+}
+
+entity ledger_entry {
+  * ledger_entry_id : uuid <<PK>>
+  --
+  wallet_id : uuid <<FK>>
+  payment_id : uuid <<FK, nullable>>
+  amount : decimal
+  reason : varchar
+  created_at : timestamptz
+}
+
+entity biller {
+  * biller_id : uuid <<PK>>
+  --
+  name : varchar
+  service_type : varchar
+  protocol : varchar
+  is_active : boolean
+}
+
+entity fee_rule {
+  * fee_rule_id : uuid <<PK>>
+  --
+  biller_id : uuid <<FK, nullable>>
+  service_type : varchar
+  fixed_amount : decimal
+  percentage : decimal
+  minimum_amount : decimal
+  tier_limit : decimal
+  tier_above_amount : decimal
+}
+
+entity promotion {
+  * promotion_id : uuid <<PK>>
+  --
+  biller_id : uuid <<FK>>
+  starts_at : timestamptz
+  ends_at : timestamptz
+  fee_amount : decimal
+}
+
+entity payment {
+  * payment_id : uuid <<PK>>
+  --
+  reference : varchar <<UK>>
+  idempotency_key : varchar <<UK>>
+  customer_account_id : uuid <<FK>>
+  agent_account_id : uuid <<FK, nullable>>
+  wallet_id : uuid <<FK>>
+  biller_id : uuid <<FK>>
+  amount : decimal
+  fee : decimal
+  status : varchar
+  created_at : timestamptz
+}
+
+entity payment_event {
+  * payment_event_id : uuid <<PK>>
+  --
+  payment_id : uuid <<FK>>
+  event_type : varchar
+  reason : varchar
+  actor_id : uuid
+  occurred_at : timestamptz
+}
+
+entity account_block {
+  * block_id : uuid <<PK>>
+  --
+  account_id : uuid <<FK>>
+  block_type : varchar
+  starts_at : timestamptz
+  ends_at : timestamptz
+  reason : varchar
+}
+
+entity agent_commission {
+  * commission_id : uuid <<PK>>
+  --
+  payment_id : uuid <<FK>>
+  agent_account_id : uuid <<FK>>
+  fee_base : decimal
+  rate : decimal
+  amount : decimal
+  credited_at : timestamptz
+}
+
+entity limit_policy {
+  * limit_policy_id : uuid <<PK>>
+  --
+  verification_level : varchar <<UK>>
+  minimum_single_amount : decimal
+  maximum_single_amount : decimal
+  daily_limit : decimal
+}
+
+entity velocity_attempt {
+  * velocity_attempt_id : uuid <<PK>>
+  --
+  account_id : uuid <<FK>>
+  payment_id : uuid <<FK, nullable>>
+  attempted_at : timestamptz
+  counted : boolean
+}
+
+entity biller_request {
+  * biller_request_id : uuid <<PK>>
+  --
+  payment_id : uuid <<FK>>
+  biller_id : uuid <<FK>>
+  protocol : varchar
+  external_reference : varchar
+  attempt_number : integer
+  sent_at : timestamptz
+  response_at : timestamptz
+}
+
+entity audit_entry {
+  * audit_entry_id : uuid <<PK>>
+  --
+  actor_id : uuid
+  account_id : uuid <<FK, nullable>>
+  payment_id : uuid <<FK, nullable>>
+  action : varchar
+  reason : varchar
+  occurred_at : timestamptz
+}
+
+account ||--|| wallet
+wallet ||--o{ ledger_entry
+account ||--o{ payment : customer
+account ||--o{ payment : agent
+wallet ||--o{ payment : held for
+biller ||--o{ payment
+biller ||--o{ promotion
+biller ||--o{ fee_rule
+biller ||--o{ biller_request
+payment ||--o{ payment_event
+payment ||--o{ ledger_entry
+payment ||--o{ biller_request
+payment ||--o| agent_commission
+account ||--o{ account_block
+account ||--o{ velocity_attempt
+payment ||--o{ velocity_attempt
+account ||--o{ audit_entry
+payment ||--o{ audit_entry
 @enduml
