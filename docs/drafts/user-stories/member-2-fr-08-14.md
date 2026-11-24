@@ -24,6 +24,8 @@
   - **Biller unavailable:** **Given** the biller is inactive or does not answer, **When** the customer requests an inquiry, **Then** a clear biller-unavailable error is returned.
 - **Open questions / assumptions:**
   - **Assumption: the fee shown at inquiry is recalculated when the payment is confirmed (see FR-9).**
+  - **Ambiguity: how long an inquiry result stays valid before it must be repeated. The brief does not say.**
+  - **Ambiguity: NetCo has no live inquiry (brief 2.4), so this story does not apply to it. Needs a team decision on how NetCo bills are shown, or whether NetCo is out of scope (it is optional).**
 
 ## FR-9 — Pay a bill from wallet
 
@@ -49,7 +51,8 @@
 - **Additional failure/boundary scenarios:**
   - **Fee changed since inquiry:** **Given** the fee changed between inquiry and confirmation, **When** the customer confirms the payment, **Then** the payment is not processed and the customer is shown the updated total to confirm again.
 - **Open questions / assumptions:**
-  - **None.**
+  - **Ambiguity: what happens if the fee changes between inquiry and confirmation. Assumed: the payment is not processed and the customer confirms the new total.**
+  - **Ambiguity: whether the 5 to 10,000 EGP single-payment limit applies to the bill amount or to the total including the fee. The brief does not say.**
 
 ## FR-10 — Idempotent duplicate request handling
 
@@ -76,6 +79,9 @@
   - **Missing or conflicting key:** A request with no idempotency key is rejected with a validation error, and a reused key with different details (amount, biller or identifier) is rejected as a conflict.
 - **Open questions / assumptions:**
   - **Assumption: the idempotency key is unique per payment (`payment.idempotency_key` is a unique key in the ER diagram).**
+  - **Ambiguity: reuse of a key with different details. Assumed: rejected as a conflict. The brief only says a repeated request returns the original result.**
+  - **Ambiguity: how long idempotency keys are remembered. The brief does not say.**
+  - **Ambiguity: whether a key from a Rejected payment can be reused to try again, or the Rejected result is returned.**
 
 ## FR-11 — Enforce payment state transitions
 
@@ -97,7 +103,8 @@
 - **Additional failure/boundary scenarios:**
   - **Concurrent updates:** **Given** a callback and a retry result for the same payment arrive together, **When** both try to update the state, **Then** exactly one transition is applied and the other is refused.
 - **Open questions / assumptions:**
-  - **None.**
+  - **None for the transition table itself: brief 2.5 fully specifies the allowed transitions and the final states.**
+  - **Assumption: an attempted invalid transition is refused and audited. The brief does not say what must happen to the attempt.**
 
 ## FR-12 — Hold funds before biller request and release on failure
 
@@ -124,7 +131,8 @@
   - **Hold fails:** **Given** the hold cannot be recorded, **When** the payment is processed, **Then** the biller is not called and the payment is Rejected.
   - **Ledger boundary:** Balances are only changed by adding ledger entries (never by overwriting a balance), and the available balance never goes below 0.
 - **Open questions / assumptions:**
-  - **None.**
+  - **Ambiguity: the requirement bundles two behaviors (hold, and release on failure). Kept as one story to preserve the FR-12 numbering; the hold and the release are separate scenarios.**
+  - **Assumption: if the hold cannot be recorded, the biller is not called and the payment is Rejected. The brief does not say.**
 
 ## FR-13 — Unknown status and retry behavior
 
@@ -150,7 +158,9 @@
 - **Additional failure/boundary scenarios:**
   - **Original reference and no automatic refund:** A re-query uses the original payment reference and never sends a new payment, and a payment is never refunded automatically while Unknown.
 - **Open questions / assumptions:**
-  - **None.**
+  - **Ambiguity: whether a late biller answer that arrives between retries is accepted. Assumed: yes, as a valid Unknown to Completed or Failed transition.**
+  - **Ambiguity: what happens to a payment that is still Unknown after the nightly reconciliation. The brief says only that it is never refunded automatically.**
+  - **Ambiguity: the 10 second timeout is stated for live billers only. NetCo (daily batch) is not covered.**
 
 ## FR-14 — TopUpNet asynchronous callbacks and duplicate handling
 
@@ -177,4 +187,7 @@
   - **Unknown reference:** A callback for a reference that does not exist is rejected and audited, and changes nothing.
   - **Conflicting callback:** A callback that contradicts the final state (for example `failed` after Completed) is ignored and audited, and the state does not change.
 - **Open questions / assumptions:**
+  - **Ambiguity (important): brief 2.5 has no state for TopUpNet's "accepted" reply, and it lists a callback only as a way out of Unknown. Decision needed: does an accepted TopUpNet payment stay SentToBiller, or move to Unknown while it waits for the callback?**
+  - **Ambiguity: how long to wait for a callback before the retry rules of FR-13 start.**
   - **Open question: whether callbacks are authenticated (for example by a shared secret or signature). Recommended: yes; to be agreed.**
+  - **Assumption: a callback that contradicts a final state (for example `failed` after Completed) is ignored and audited.**
