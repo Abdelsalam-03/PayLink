@@ -626,7 +626,23 @@ Facts come from the project brief (sections 2.1 to 2.7).
 
 ## Non-functional requirements
 
-TODO: Document at least six measurable targets and verification methods (correctness, performance, resilience, modifiability, auditability, testability).
+  **NFR-1: Correctness**
+  **The system shall maintain a non-negative balance for every customer account and process each logical payment at most once, with zero violations during concurrency and duplicate payment tests.**
+  
+  **NFR-2: Performance**
+  **The system shall sustain a throughput of at least 100 payments per second for 60 consecutive seconds when tested against mock billers.**
+
+  **NFR-3: Resilience**
+  **During a biller outage, the system shall continue processing valid payments to all other available billers, with zero payment failures attributable to the unavailable biller.**
+  
+  **NFR-4: Modifiability**
+  **Adding support for a new biller shall require changes only to the Biller Integration module and its associated configuration files, with zero modifications to other modules.**
+  
+  **NFR-5: Auditability**
+  **The system shall generate an audit record for 100% of money movements, containing the initiating actor, sender, receiver, timestamp, and purpose of the movement.**
+  
+  **NFR-6: Testability**
+  **The automated test suite shall achieve at least 70% line coverage of the domain logic, as measured by the CI pipeline.**
 
 ## Ambiguities, questions, and team decisions
 
