@@ -643,9 +643,3 @@ Facts come from the project brief (sections 2.1 to 2.7).
   
   **NFR-6: Testability**
   **The automated test suite shall achieve at least 70% line coverage of the domain logic, as measured by the CI pipeline.**
-
-## Ambiguities, questions, and team decisions
-
-| Question / ambiguity | Decision | Rationale | Owner / date |
-| --- | --- | --- | --- |
-| TODO | TODO | TODO | TODO |
