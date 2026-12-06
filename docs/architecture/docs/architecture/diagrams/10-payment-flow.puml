@@ -1,0 +1,89 @@
+@startuml
+skinparam shadowing false
+title PayLink — inquiry, confirmation and outcome
+actor "Customer or agent" as User
+participant "Payment API / orchestration" as PAY
+participant Catalog as CAT
+participant "Accounts & Wallet" as AW
+participant Fees as FEE
+participant Fraud as RISK
+participant Integration as INT
+participant "Mock biller" as B
+participant Audit as AUD
+queue "Committed events" as EVT
+participant Notifications as NOTI
+User -> PAY : Inquire(service, inputs, beneficiary)
+PAY -> CAT : Validate service + fields
+PAY -> INT : InquireAsync(canonical request)
+INT -> B : Provider inquiry
+B --> INT : Bill amount
+INT --> PAY : Canonical amount
+PAY -> FEE : Calculate quote
+PAY --> User : Amount + fee + total
+User -> PAY : Confirm(accepted quote, idempotency key)
+PAY -> AW : Preview balance
+PAY -> RISK : Preview eligibility
+PAY -> INT : Availability (no execution)
+group T1 / T1R shared DB transaction
+  PAY -> PAY : Claim key + fingerprint; revalidate accepted terms
+  alt Duplicate key
+    PAY -> PAY : Return original/current status; no new effects
+  else New admissible payment
+    PAY -> RISK : Validate and reserve daily capacity
+    PAY -> AW : Reserve exact total with balance check
+    AW -> AUD : Append hold audit
+    PAY -> PAY : Commit FundsHeld + dispatch intent
+  else Rejection
+    PAY -> PAY : Commit Rejected, no hold; persist qualifying block/attempt
+  end
+end
+opt New committed FundsHeld payment
+  group T2 durable execution claim
+    PAY -> INT : Claim unique dispatch attempt
+    PAY -> PAY : SentToBiller at transport handoff
+  end
+  INT ->> B : Execute once (outside TX)
+  alt Confirmed or refused
+    B --> INT : Definitive outcome
+    INT -> EVT : Persist evidence + outcome event
+  else Accepted (TopUpNet)
+    B --> INT : Accepted
+    INT -> EVT : Persist acceptance and final-deadline job
+    note right of INT
+      Remain SentToBiller until callback
+      or configured final deadline.
+    end note
+  else Initial timeout / final confirmation deadline
+    INT -> EVT : Inconclusive outcome / timeout
+  end
+  EVT ->> PAY : Apply normalized outcome
+  alt Confirmed
+    group T3 atomic completion
+      PAY -> AW : Capture hold + fee + commission
+      AW -> AUD : Append transfer audits
+      PAY -> FEE : Record commission if agent
+      PAY -> RISK : Finalize capacity
+      PAY -> PAY : Completed + history + outbox
+    end
+  else Definitive refusal
+    ref over PAY, AW : Failed-payment release (diagram 11)
+  else Accepted (pending)
+    PAY -> PAY : Retain SentToBiller and hold
+  else Inconclusive
+    group T5 atomic pending recovery
+      PAY -> PAY : Unknown; keep hold
+      PAY -> INT : Schedule status queries at 1/5/15 min
+    end
+  end
+end
+PAY --> User : Current result (202 if pending)
+opt Committed completion/failure outcome
+  PAY ->> EVT : Relay committed outbox
+  EVT ->> NOTI : Persist notification jobs
+  NOTI ->> User : SMS / push where available
+end
+note over PAY,INT
+  API may return pending before worker runs.
+  Callback/requery outcomes use the same T3/T4 guards.
+end note
+@enduml

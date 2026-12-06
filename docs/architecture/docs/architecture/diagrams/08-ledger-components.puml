@@ -1,0 +1,30 @@
+@startuml
+skinparam shadowing false
+title Accounts & Wallet — Ledger mandatory responsibilities
+package "Accounts & Wallet" {
+  interface "Ledger public contract\nReserve / Capture / Release / TopUp" as API
+  component "Financial operation validation\nOperation key / hold identity" as Validate
+  component "Balanced journal boundary\nDebit = Credit" as Journal
+  component "Wallet and counterpart projections\nNonnegative natural balance" as Balance
+  component "Hold lifecycle\nReserve / capture / release once" as Hold
+  component "Persistence ports" as Ports
+}
+component "Shared transaction coordinator" as TX
+component "Audit public contract" as Audit
+database "PostgreSQL\nLedger-owned data" as DB
+API --> Validate
+Validate --> Hold
+Validate --> Journal
+Journal --> Balance : Apply validated posting set
+Journal --> Audit : Append transfer audit
+Journal --> Ports
+Balance --> Ports
+Hold --> Ports
+Ports --> DB
+Journal --> TX : Join caller transaction
+note bottom of Journal
+  Journal, projections, hold state and audit
+  commit together or all roll back.
+  No independent balance mutation.
+end note
+@enduml

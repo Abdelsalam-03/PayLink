@@ -1,0 +1,29 @@
+@startuml
+skinparam shadowing false
+title PayLink — definitive failure and held-fund release
+participant "Integration / authorized support" as Source
+participant Payment as PAY
+participant "Accounts & Wallet" as AW
+participant Fraud as RISK
+participant Audit as AUD
+queue "Committed outcome events" as EVT
+participant Notifications as NOTI
+Source -> PAY : Definitive non-execution evidence
+group T4 shared DB transaction
+  PAY -> PAY : Lock/version-check current state and evidence
+  alt SentToBiller or Unknown; valid definitive evidence
+    PAY -> PAY : Append Failed transition
+    PAY -> AW : Release exact outstanding hold (unique operation)
+    AW -> AUD : Append release audit
+    PAY -> RISK : Restore original-day limit reservation
+    PAY -> PAY : Append Refunded transition + outbox event
+  else Duplicate, final, or inconclusive
+    PAY -> AUD : Log ignored/invalid evidence
+    note right of PAY : No second posting or release
+  end
+end
+opt Successful committed release
+  PAY ->> EVT : Relay PaymentOutcomeV1 (failure)
+  EVT ->> NOTI : Persist SMS/push delivery intents
+end
+@enduml
