@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../BuildingBlocks/PayLink.BuildingBlocks.Contracts/PayLink.BuildingBlocks.Contracts.csproj" />
+    <ProjectReference Include="../AccountsWallet/PayLink.AccountsWallet.csproj" />
+    <ProjectReference Include="../Integration/PayLink.Integration.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,7 +1,5 @@
-
 name: PayLink CI
 
-# Events that trigger the workflow
 on:
   push:
   pull_request:
@@ -9,7 +7,6 @@ on:
       - main
   workflow_dispatch:
 
-# Only read access to repository contents is needed
 permissions:
   contents: read
 
@@ -18,33 +15,45 @@ jobs:
     name: Build, Lint, Test and Docker
     runs-on: ubuntu-latest
 
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: paylink
+          POSTGRES_PASSWORD: paylink_ci_only
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U paylink -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
-      # 1. Get repository code
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      # 2. Install .NET SDK
       - name: Setup .NET 10
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
 
-      # 3. Restore NuGet dependencies
       - name: Restore dependencies
         run: dotnet restore PayLink.slnx
 
-      # 4. Build the solution
       - name: Build solution
         run: dotnet build PayLink.slnx --configuration Release --no-restore
 
-      # 5. Verify code formatting
       - name: Check formatting
         run: dotnet format PayLink.slnx --verify-no-changes --no-restore
 
-      # 6. Execute automated tests
       - name: Run tests
+        env:
+          PAYLINK_TEST_POSTGRES: Host=127.0.0.1;Port=${{ job.services.postgres.ports[5432] }};Database=postgres;Username=paylink;Password=paylink_ci_only
         run: dotnet test PayLink.slnx --configuration Release --no-build --no-restore
 
-      # 7. Verify Docker image builds
+      - name: Validate Compose
+        run: docker compose config --quiet
+
       - name: Build Docker image
         run: docker build -t paylink-api:ci .

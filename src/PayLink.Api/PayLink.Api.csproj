@@ -1,13 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
-
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-  </PropertyGroup>
-
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
+    <ProjectReference Include="../BuildingBlocks/PayLink.BuildingBlocks.Contracts/PayLink.BuildingBlocks.Contracts.csproj" />
+    <ProjectReference Include="../BuildingBlocks/PayLink.BuildingBlocks.Infrastructure/PayLink.BuildingBlocks.Infrastructure.csproj" />
+    <ProjectReference Include="../Modules/AccountsWallet/PayLink.AccountsWallet.csproj" />
+    <ProjectReference Include="../Modules/Audit/PayLink.Audit.csproj" />
+    <ProjectReference Include="../Modules/Payments/PayLink.Payments.csproj" />
+    <ProjectReference Include="../Modules/Fraud/PayLink.Fraud.csproj" />
+    <ProjectReference Include="../Modules/Catalog/PayLink.Catalog.csproj" />
+    <ProjectReference Include="../Modules/Integration/PayLink.Integration.csproj" />
+    <ProjectReference Include="../Modules/Fees/PayLink.Fees.csproj" />
+    <ProjectReference Include="../Modules/Notifications/PayLink.Notifications.csproj" />
+    <ProjectReference Include="../Modules/Reconciliation/PayLink.Reconciliation.csproj" />
   </ItemGroup>
-
 </Project>
