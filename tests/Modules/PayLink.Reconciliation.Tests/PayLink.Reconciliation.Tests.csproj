@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Modules/Reconciliation/PayLink.Reconciliation.csproj" />
+  </ItemGroup>
+</Project>

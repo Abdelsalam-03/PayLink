@@ -1,18 +1,22 @@
-using PayLink.Api;
-var builder = WebApplication.CreateBuilder(args);
+using PayLink.Api.Composition;
+using PayLink.Api.Endpoints;
+using PayLink.Api.Middleware;
 
-builder.Services.AddOpenApi();
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddPayLink(builder.Configuration);
+
 var app = builder.Build();
 
+app.UseMiddleware<CorrelationMiddleware>();
+app.UseExceptionHandler();
 app.UseHttpsRedirection();
+app.UseAuthentication();
+app.UseAuthorization();
 
-// GET /health
-app.MapGet("/health", () =>
+if (app.Environment.IsDevelopment())
 {
-    return Results.Ok(new
-    {
-        status = HealthStatus.Get()
-    });
-});
+    app.MapOpenApi();
+}
 
+app.MapPayLinkHealth();
 app.Run();

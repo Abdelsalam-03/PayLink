@@ -1,6 +1,12 @@
 @PayLink.Api_HostAddress = http://localhost:5173
 
-GET {{PayLink.Api_HostAddress}}/weatherforecast/
+GET {{PayLink.Api_HostAddress}}/health
 Accept: application/json
 
 ###
+
+GET {{PayLink.Api_HostAddress}}/health/live
+
+###
+
+GET {{PayLink.Api_HostAddress}}/health/ready

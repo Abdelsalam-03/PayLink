@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Npgsql" Version="10.0.4" />
+    <ProjectReference Include="../PayLink.BuildingBlocks.Contracts/PayLink.BuildingBlocks.Contracts.csproj" />
+    <EmbeddedResource Include="Migrations/001_technical.sql" />
+    <InternalsVisibleTo Include="PayLink.Integration.Tests" />
+  </ItemGroup>
+</Project>

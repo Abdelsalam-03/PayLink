@@ -56,27 +56,17 @@ dotnet build
 dotnet test
 ```
 
-Run the API using the location of `PayLink.Api.csproj` in this repository:
+Run the API from the repository root.
 
 ```bash
-# If the API project is in the repository root:
-dotnet run --project PayLink.Api --urls http://localhost:5080
-
-# If the API project is under src/ instead, use:
-# dotnet run --project src/PayLink.Api --urls http://localhost:5080
+dotnet run --project src/PayLink.Api --no-launch-profile --urls http://localhost:5080
 ```
 
 Then visit `http://localhost:5080/health`.
 
 ## Automated tests
 
-The initial xUnit test covers the `HealthStatus` helper used by the `/health` endpoint. Run all available tests with:
-
-```bash
-dotnet test
-```
-
-This initial unit test does not replace later API, database, concurrency, or payment tests.
+Phase 2 adds architecture checks and shared PostgreSQL integration tests. See the [Phase 2 foundation guide](docs/phase-2-foundation.md) for the module map and database test setup.
 
 ## Continuous integration
 
@@ -86,9 +76,7 @@ The GitHub Actions workflow is located at `.github/workflows/ci.yml`. It runs fo
 2. Release build
 3. Formatting verification (`dotnet format --verify-no-changes`)
 4. Automated tests (`dotnet test`)
-5. Docker image build
-
-Contributors should wait for the CI checks and another team member's review before merging a pull request into `main`.
+5. Compose validation and Docker image build
 
 Contributors should wait for the CI checks and another team member's review before merging a pull request into `main`.
 
@@ -121,8 +109,8 @@ PayLink/
 │          ├── member-2.md
 │          ├── member-3.md
 │          └── member-4.md
-├── PayLink.Api/                         # ASP.NET Core API (or src/PayLink.Api/)
-├── PayLink.Tests/                       # xUnit tests (or tests/PayLink.Tests/)
+├── src/                                  # API, shared building blocks and modules
+├── tests/                                # Test projects and module fixtures
 ├── Dockerfile
 ├── .dockerignore
 ├── .gitignore
@@ -130,7 +118,7 @@ PayLink/
 ├── PayLink.slnx
 └── README.md
 ```
-The exact API/test folder locations depend on the repository layout; the checked-in `Dockerfile` and `.slnx` are the authoritative references.
+The [Phase 2 foundation guide](docs/phase-2-foundation.md) lists the implementation projects and their owners.
 
 ### Documentation ownership and handoff
 
