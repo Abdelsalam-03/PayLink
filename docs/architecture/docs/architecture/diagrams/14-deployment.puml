@@ -1,0 +1,46 @@
+@startuml
+skinparam shadowing false
+title PayLink — Local Docker Compose deployment (evolved)
+node "Team laptop / local deployment runner" {
+  node "Docker Compose network" {
+    node "paylink-api container" {
+      component "ASP.NET Core API + workers" as API
+    }
+    node "postgres container" {
+      database "PostgreSQL 17" as PG
+    }
+    node "rabbitmq container" {
+      queue "RabbitMQ" as MQ
+    }
+    node "Mock biller containers" {
+      component ElectroCo as E
+      component AquaCo as A
+      component TopUpNet as T
+    }
+    node "Notification mock container" {
+      component "SMS / email / push" as N
+    }
+  }
+  artifact "Persistent database volume" as Vol
+  artifact "Persistent broker volume" as MVol
+}
+cloud "GitHub Actions CI" as CI
+actor "CLI / web client" as Client
+CI --> API : Build tagged image / deploy on main / health check
+Client --> API : REST
+API --> PG : SQL / migrations
+API --> MQ : Publish / consume
+API --> E : HTTP
+API --> A : HTTP/XML
+API --> T : HTTP
+T --> API : Callback
+API --> N : Delivery
+PG --> Vol
+MQ --> MVol
+note bottom of API
+  Initial stage excludes RabbitMQ.
+  Health/readiness includes core DB;
+  degraded biller/broker status is reported separately.
+  Rollback uses last known-good image and compatible schema.
+end note
+@enduml

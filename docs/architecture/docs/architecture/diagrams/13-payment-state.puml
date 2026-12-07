@@ -1,0 +1,31 @@
+@startuml
+skinparam shadowing false
+title PayLink — Mandatory payment lifecycle
+[*] --> Initiated
+Initiated --> FundsHeld : Checks pass + atomic hold
+Initiated --> Rejected : Checks fail / insufficient funds
+FundsHeld --> SentToBiller : Execution attempt handed to transport
+SentToBiller --> Completed : Definitive confirmation
+SentToBiller --> Failed : Definitive refusal
+SentToBiller --> Unknown : Initial timeout / final callback deadline
+Unknown --> Completed : Definitive confirmation
+(callback, query, authorized settlement)
+Unknown --> Failed : Definitive non-execution
+(query, callback, authorized settlement)
+Failed --> Refunded : Held funds released
+Completed --> [*]
+Rejected --> [*]
+Refunded --> [*]
+note right of SentToBiller
+  Accepted TopUpNet stays here pending callback.
+  Recovered ambiguous dispatch is treated as Unknown.
+end note
+note right of Unknown
+  Keep funds held. No resubmission.
+  Re-query original reference after 1/5/15 min.
+  Inconclusive evidence never releases funds.
+end note
+note right of Completed
+  Final state. Optional FR-27 uses separate refund case.
+end note
+@enduml

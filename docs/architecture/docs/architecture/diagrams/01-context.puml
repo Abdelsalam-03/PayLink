@@ -1,0 +1,28 @@
+@startuml
+skinparam shadowing false
+title PayLink — C4 Level 1 / System Context
+left to right direction
+actor "Customer" as Customer
+actor "Agent" as Agent
+actor "Support employee" as Support
+actor "Product administrator" as Admin
+rectangle "PayLink\n<<Software System>>\nBill payment and wallet backend" as PayLink
+rectangle "ElectroCo\n<<External System>>\nElectricity REST/JSON" as Electro
+rectangle "AquaCo\n<<External System>>\nWater SOAP/XML" as Aqua
+rectangle "TopUpNet\n<<External System>>\nMobile top-up REST/callback" as TopUp
+rectangle "Notification providers\n<<External System>>\nSMS / email / push" as Notify
+Customer --> PayLink : Register, inquire, pay, view wallet
+Agent --> PayLink : Pay for beneficiary, top up wallets
+Support --> PayLink : Investigate, block, resolve Unknown
+Admin --> PayLink : Manage catalog, fees, limits
+PayLink --> Electro : Inquiry, execute, status, settlement
+PayLink --> Aqua : Inquiry, execute, status, settlement
+PayLink --> TopUp : Execute, status, settlement
+TopUp --> PayLink : Authenticated callback
+PayLink --> Notify : Verification and payment messages
+note bottom of PayLink
+  External billers and notification providers
+  may be simulated by independent mock servers.
+  NetCo daily CSV is optional, outside initial scope.
+end note
+@enduml

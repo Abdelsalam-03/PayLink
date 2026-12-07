@@ -1,0 +1,29 @@
+@startuml
+skinparam shadowing false
+title PayLink — Initial modular monolith
+rectangle "ASP.NET Core host (one deployment)" {
+  component "Core financial modules\nPAY / AW / RISK / FEE / AUD" as Core
+  component "Catalog & Integration" as Int
+  component "In-process dispatcher\nPersistent job / outbox relay" as Bus
+  component "Notifications" as Noti
+  component "Reconciliation" as Rec
+  component "Nightly scheduler" as Sched
+}
+database "PostgreSQL\nOwner schemas + durable jobs/outbox" as DB
+rectangle "Mock billers" as Billers
+rectangle "Notification providers" as Provider
+Core <--> Int : Direct public contracts
+Core --> DB : Atomic business transactions
+Int --> DB : Claims / evidence / jobs
+Core --> Bus : Committed outcome events
+Int --> Bus : Normalized outcomes / settlement ready
+Sched --> Bus : Nightly run due
+Bus --> Core : Normalized outcomes
+Bus --> Noti : Verification / payment events
+Bus --> Rec : Outcome / scheduled events
+Noti --> DB : Own delivery state
+Rec --> DB : Own reports
+Rec --> Core : Authoritative cutoff query
+Int --> Billers : Nonblocking I/O
+Noti --> Provider : Nonblocking delivery
+@enduml

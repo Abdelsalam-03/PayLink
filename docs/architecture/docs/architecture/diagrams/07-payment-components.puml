@@ -1,0 +1,45 @@
+@startuml
+skinparam shadowing false
+title Payment Processing — mandatory logical components
+package "Payment Processing" {
+  interface "Payment public API" as API
+  component "Inquiry / confirmation orchestration" as Confirm
+  component "Lifecycle + outcome application" as Life
+  component "Idempotency / dispatch intent boundary" as Key
+  component "Durable payment history + state ports" as Store
+  component "Optional refund lifecycle" as Refund
+}
+component "Transaction coordinator" as TX
+component "Accounts & Wallet public API" as AW
+component "Fraud public API" as Risk
+component "Fees public API" as Fee
+component "Catalog public API" as Cat
+component "Integration public API" as Int
+component "Audit public API" as Audit
+component "Committed event outbox" as Events
+API --> Confirm
+API --> Life
+API --> Refund
+Confirm --> Key : T1 claim + intent
+Confirm --> TX : Atomic admission
+Confirm --> AW : Reserve
+Confirm --> Risk : Validate + reserve
+Confirm --> Fee : Quote
+Confirm --> Cat : Validate service
+Confirm --> Int : Inquire outside TX
+Life --> TX : T3/T4/T5
+Life --> AW : Capture or release
+Life --> Risk : Finalize or release capacity
+Life --> Fee : Commission record
+Life --> Store : Valid state/history
+Life --> Events : In same transaction
+Life --> Audit
+Key --> Store
+Refund --> Life : Separate reversal orchestration
+Int ..> Life : Normalized outcome event (runtime)
+note bottom of TX
+  No external I/O in financial transactions.
+  Logical components are responsibilities,
+  not prescribed classes or patterns.
+end note
+@enduml
