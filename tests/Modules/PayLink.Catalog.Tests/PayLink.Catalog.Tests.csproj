@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="../../../src/BuildingBlocks/PayLink.BuildingBlocks.Infrastructure/PayLink.BuildingBlocks.Infrastructure.csproj" />
     <ProjectReference Include="../../../src/Modules/Catalog/PayLink.Catalog.csproj" />
   </ItemGroup>
 </Project>

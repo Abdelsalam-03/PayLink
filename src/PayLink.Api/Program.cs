@@ -1,6 +1,7 @@
 using PayLink.Api.Composition;
 using PayLink.Api.Endpoints;
 using PayLink.Api.Middleware;
+using PayLink.Catalog;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddPayLink(builder.Configuration);
@@ -19,4 +20,5 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapPayLinkHealth();
+app.MapCatalogModule();
 app.Run();
