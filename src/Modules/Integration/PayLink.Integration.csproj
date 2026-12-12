@@ -5,6 +5,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="PayLink.Testing" />
+    <InternalsVisibleTo Include="PayLink.Integration.Module.Tests" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../../BuildingBlocks/PayLink.BuildingBlocks.Contracts/PayLink.BuildingBlocks.Contracts.csproj" />
   </ItemGroup>

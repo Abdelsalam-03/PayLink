@@ -17,6 +17,9 @@
     <Project Path="src/Modules/Notifications/PayLink.Notifications.csproj" />
     <Project Path="src/Modules/Reconciliation/PayLink.Reconciliation.csproj" />
   </Folder>
+  <Folder Name="/mocks/">
+    <Project Path="mocks/ElectroCo/PayLink.Mock.ElectroCo.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/PayLink.Tests/PayLink.Tests.csproj" />
     <Project Path="tests/PayLink.Testing/PayLink.Testing.csproj" />
