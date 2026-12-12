@@ -1,4 +1,6 @@
+using Microsoft.Extensions.DependencyInjection;
 using PayLink.BuildingBlocks.Contracts.Common;
+using PayLink.BuildingBlocks.Contracts.Transactions;
 using PayLink.Integration.Contracts.Commands;
 using PayLink.Integration.Contracts.DTOs;
 using PayLink.Integration.Contracts.Interfaces;
@@ -7,9 +9,13 @@ using PayLink.Integration.Infrastructure;
 
 namespace PayLink.Integration.Application;
 
-internal sealed class BillerIntegrationApi(ElectroCoV1Configuration configuration, ElectroCoV1Adapter electroCo)
+internal sealed class BillerIntegrationApi(ElectroCoV1Configuration configuration, ElectroCoV1Adapter electroCo,
+    IServiceProvider services)
     : IBillerIntegrationApi
 {
+    private ExecutionRepository Repository => services.GetRequiredService<ExecutionRepository>();
+    private ITransactionCoordinator Coordinator => services.GetRequiredService<ITransactionCoordinator>();
+
     public Task<Result<IntegrationCapabilities>> GetCapabilitiesAsync(
         GetCapabilitiesQuery query, CancellationToken cancellationToken = default)
     {
@@ -54,13 +60,28 @@ internal sealed class BillerIntegrationApi(ElectroCoV1Configuration configuratio
             return Result<OutcomeEvidence>.Failure(ErrorCode.BillerUnavailable, query.CorrelationId);
         }
 
-        // The public query can carry authority once the execution record supplies the expected principal.
-        var evidence = await electroCo.QueryStatusAsync(query, expectedPrincipal: null, cancellationToken);
+        var expectedPrincipal = await Coordinator.ExecuteAsync(async (transaction, ct) =>
+            TransactionDecision<Money?>.Commit(await Repository.GetExpectedPrincipalAsync(
+                query.PaymentReference, query.Service, transaction, ct)), cancellationToken);
+        if (expectedPrincipal is null)
+        {
+            return Result<OutcomeEvidence>.Failure(ErrorCode.NotFound, query.CorrelationId);
+        }
+
+        var evidence = await electroCo.QueryStatusAsync(query, expectedPrincipal, cancellationToken);
         return Result<OutcomeEvidence>.Success(evidence, query.CorrelationId);
     }
 
-    public Task<Result<OutcomeEvidence>> GetEvidenceAsync(GetEvidenceQuery query, CancellationToken cancellationToken = default) =>
-        UnavailableAsync<OutcomeEvidence>();
+    public async Task<Result<OutcomeEvidence>> GetEvidenceAsync(GetEvidenceQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        var evidence = await Coordinator.ExecuteAsync(async (transaction, ct) =>
+            TransactionDecision<OutcomeEvidence?>.Commit(await Repository.GetEvidenceAsync(
+                query.EvidenceId, transaction, ct)), cancellationToken);
+        return evidence is null
+            ? Result<OutcomeEvidence>.Failure(ErrorCode.NotFound, NewCorrelationId())
+            : Result<OutcomeEvidence>.Success(evidence, evidence.CorrelationId);
+    }
 
     public Task<Result<Page<OutcomeEvidence>>> GetBillerHistoryAsync(
         GetBillerHistoryQuery query, CancellationToken cancellationToken = default) =>

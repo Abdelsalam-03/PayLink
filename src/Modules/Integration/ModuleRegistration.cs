@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using PayLink.BuildingBlocks.Infrastructure;
 using PayLink.Integration.Application;
 using PayLink.Integration.Contracts.Interfaces;
 using PayLink.Integration.Infrastructure;
@@ -10,6 +11,9 @@ public static class ModuleRegistration
 {
     public static IServiceCollection AddIntegrationModule(this IServiceCollection services)
     {
+        services.AddPayLinkMigration("integration", 1, IntegrationMigration.Sql);
+        services.AddScoped<ExecutionRepository>();
+        services.AddScoped<IBillerExecutionApi, BillerExecutionApi>();
         services.AddSingleton(provider => ElectroCoV1Configuration.Read(provider.GetService<IConfiguration>()));
         services.AddHttpClient<ElectroCoV1Adapter>((provider, client) =>
         {
