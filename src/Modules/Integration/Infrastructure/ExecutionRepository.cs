@@ -91,6 +91,34 @@ internal sealed class ExecutionRepository(PostgresCommandFactory commands)
     internal async Task SaveEvidenceAsync(Guid claimId, OutcomeEvidence evidence,
         ITransactionContext transaction, CancellationToken cancellationToken)
     {
+        // Serialize provider-reference binding with callbacks, including an accepted
+        // response that arrives after a final callback has already committed.
+        await using (var lockClaim = commands.CreateCommand("""
+            SELECT 1 FROM integration.execution_claims WHERE claim_id = @claim_id FOR UPDATE
+            """, transaction))
+        {
+            lockClaim.Parameters.AddWithValue("claim_id", claimId);
+            if (await lockClaim.ExecuteScalarAsync(cancellationToken) is null)
+            {
+                throw new InvalidOperationException("Execution claim is missing.");
+            }
+        }
+
+        if (evidence.ExternalReference is { } external)
+        {
+            await using var bound = commands.CreateCommand("""
+                SELECT observation->>'ExternalReference' FROM integration.outcome_evidence
+                WHERE payment_reference = @payment_reference
+                  AND observation->>'ExternalReference' IS NOT NULL
+                ORDER BY received_at_utc, evidence_id LIMIT 1
+                """, transaction);
+            bound.Parameters.AddWithValue("payment_reference", evidence.PaymentReference);
+            if (await bound.ExecuteScalarAsync(cancellationToken) is string prior && prior != external)
+            {
+                throw new InvalidOperationException("Conflicting provider reference for execution claim.");
+            }
+        }
+
         await using var command = commands.CreateCommand("""
             INSERT INTO integration.outcome_evidence (
                 evidence_id, payment_reference, claim_id, observation, received_at_utc)
@@ -118,6 +146,19 @@ internal sealed class ExecutionRepository(PostgresCommandFactory commands)
         command.Parameters.AddWithValue("service_id", service.ServiceId);
         var value = await command.ExecuteScalarAsync(cancellationToken);
         return value is decimal amount ? new Money(amount) : null;
+    }
+
+    internal async Task<string?> GetBoundExternalReferenceAsync(string paymentReference,
+        ITransactionContext transaction, CancellationToken cancellationToken)
+    {
+        await using var command = commands.CreateCommand("""
+            SELECT observation->>'ExternalReference' FROM integration.outcome_evidence
+            WHERE payment_reference = @payment_reference
+              AND observation->>'ExternalReference' IS NOT NULL
+            ORDER BY received_at_utc, evidence_id LIMIT 1
+            """, transaction);
+        command.Parameters.AddWithValue("payment_reference", paymentReference);
+        return await command.ExecuteScalarAsync(cancellationToken) as string;
     }
 
     internal async Task<OutcomeEvidence?> GetEvidenceAsync(Guid evidenceId,

@@ -18,6 +18,7 @@
     <Project Path="src/Modules/Reconciliation/PayLink.Reconciliation.csproj" />
   </Folder>
   <Folder Name="/mocks/">
+    <Project Path="mocks/TopUpNet/PayLink.Mock.TopUpNet.csproj" />
     <Project Path="mocks/AquaCo/PayLink.Mock.AquaCo.csproj" />
     <Project Path="mocks/ElectroCo/PayLink.Mock.ElectroCo.csproj" />
   </Folder>

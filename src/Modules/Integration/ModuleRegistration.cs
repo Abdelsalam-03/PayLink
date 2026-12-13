@@ -1,7 +1,9 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.AspNetCore.Routing;
 using PayLink.BuildingBlocks.Infrastructure;
 using PayLink.Integration.Application;
+using PayLink.Integration.Contracts;
 using PayLink.Integration.Contracts.Interfaces;
 using PayLink.Integration.Infrastructure;
 
@@ -12,7 +14,10 @@ public static class ModuleRegistration
     public static IServiceCollection AddIntegrationModule(this IServiceCollection services)
     {
         services.AddPayLinkMigration("integration", 1, IntegrationMigration.Sql);
+        services.AddPayLinkMigration("integration", 2, IntegrationCallbackMigration.Sql);
         services.AddScoped<ExecutionRepository>();
+        services.AddScoped<CallbackRepository>();
+        services.AddScoped<ICallbackAcceptance, TopUpNetCallbackHandler>();
         services.AddScoped<IBillerExecutionApi, BillerExecutionApi>();
         services.AddSingleton(provider => ElectroCoV1Configuration.Read(provider.GetService<IConfiguration>()));
         services.AddSingleton(provider =>
@@ -25,6 +30,19 @@ public static class ModuleRegistration
             }
 
             return aqua;
+        });
+        services.AddSingleton(provider =>
+        {
+            var topup = TopUpNetConfiguration.Read(provider.GetService<IConfiguration>());
+            var electro = provider.GetRequiredService<ElectroCoV1Configuration>();
+            var aqua = provider.GetRequiredService<AquaCoConfiguration>();
+            if (topup.Service is { } service &&
+                (electro.Service?.BillerId == service.BillerId || aqua.Service?.BillerId == service.BillerId))
+            {
+                throw new InvalidOperationException("A biller ID cannot select multiple provider adapters.");
+            }
+
+            return topup;
         });
         services.AddHttpClient<ElectroCoV1Adapter>((provider, client) =>
         {
@@ -58,6 +76,25 @@ public static class ModuleRegistration
                 http.AllowAutoRedirect = false;
             }
         });
+        services.AddHttpClient<TopUpNetAdapter>((provider, client) =>
+        {
+            var configuration = provider.GetRequiredService<TopUpNetConfiguration>();
+            client.BaseAddress = configuration.BaseAddress;
+            client.Timeout = configuration.Timeout;
+        }).ConfigurePrimaryHttpMessageHandler((handler, _) =>
+        {
+            if (handler is SocketsHttpHandler sockets)
+            {
+                sockets.AllowAutoRedirect = false;
+            }
+            else if (handler is HttpClientHandler http)
+            {
+                http.AllowAutoRedirect = false;
+            }
+        });
         return services.AddScoped<IBillerIntegrationApi, BillerIntegrationApi>();
     }
+
+    public static IEndpointRouteBuilder MapIntegrationModule(this IEndpointRouteBuilder endpoints) =>
+        endpoints.MapTopUpNetCallback();
 }

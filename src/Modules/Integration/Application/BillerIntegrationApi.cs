@@ -11,6 +11,7 @@ namespace PayLink.Integration.Application;
 
 internal sealed class BillerIntegrationApi(ElectroCoV1Configuration configuration, ElectroCoV1Adapter electroCo,
     AquaCoConfiguration aquaConfiguration, AquaCoAdapter aquaCo,
+    TopUpNetConfiguration topupConfiguration, TopUpNetAdapter topup,
     IServiceProvider services)
     : IBillerIntegrationApi
 {
@@ -20,9 +21,12 @@ internal sealed class BillerIntegrationApi(ElectroCoV1Configuration configuratio
     public Task<Result<IntegrationCapabilities>> GetCapabilitiesAsync(
         GetCapabilitiesQuery query, CancellationToken cancellationToken = default)
     {
-        var registered = configuration.Service == query.Service || aquaConfiguration.Service == query.Service;
+        var registered = configuration.Service == query.Service || aquaConfiguration.Service == query.Service ||
+            topupConfiguration.Service == query.Service;
         return Task.FromResult(Result<IntegrationCapabilities>.Success(
-            new IntegrationCapabilities(registered, registered, registered, BillerCallbackMode.None), NewCorrelationId()));
+            new IntegrationCapabilities(registered, registered, registered,
+                topupConfiguration.Service == query.Service ? BillerCallbackMode.Asynchronous : BillerCallbackMode.None),
+            NewCorrelationId()));
     }
 
     public async Task<Result<Availability>> GetAvailabilityAsync(
@@ -32,7 +36,9 @@ internal sealed class BillerIntegrationApi(ElectroCoV1Configuration configuratio
             ? await electroCo.ProbeAsync(cancellationToken)
             : aquaConfiguration.Service?.BillerId == query.BillerId
                 ? await aquaCo.ProbeAsync(cancellationToken)
-                : BillerAvailabilityStatus.Unavailable;
+                : topupConfiguration.Service?.BillerId == query.BillerId
+                    ? await topup.ProbeAsync(cancellationToken)
+                    : BillerAvailabilityStatus.Unavailable;
         return Result<Availability>.Success(new Availability(status, DateTimeOffset.UtcNow), NewCorrelationId());
     }
 
@@ -49,8 +55,13 @@ internal sealed class BillerIntegrationApi(ElectroCoV1Configuration configuratio
             return electroCo.InquireAsync(query, cancellationToken);
         }
 
-        return aquaConfiguration.Service == query.Service
-            ? aquaCo.InquireAsync(query, cancellationToken)
+        if (aquaConfiguration.Service == query.Service)
+        {
+            return aquaCo.InquireAsync(query, cancellationToken);
+        }
+
+        return topupConfiguration.Service == query.Service
+            ? topup.InquireAsync(query, cancellationToken)
             : Task.FromResult(Result<BillerInquiryResult>.Failure(ErrorCode.BillerUnavailable, query.CorrelationId));
     }
 
@@ -63,22 +74,33 @@ internal sealed class BillerIntegrationApi(ElectroCoV1Configuration configuratio
                 string.IsNullOrWhiteSpace(query.CorrelationId) ? NewCorrelationId() : query.CorrelationId);
         }
 
-        if (configuration.Service != query.Service && aquaConfiguration.Service != query.Service)
+        if (configuration.Service != query.Service && aquaConfiguration.Service != query.Service &&
+            topupConfiguration.Service != query.Service)
         {
             return Result<OutcomeEvidence>.Failure(ErrorCode.BillerUnavailable, query.CorrelationId);
         }
 
-        var expectedPrincipal = await Coordinator.ExecuteAsync(async (transaction, ct) =>
-            TransactionDecision<Money?>.Commit(await Repository.GetExpectedPrincipalAsync(
-                query.PaymentReference, query.Service, transaction, ct)), cancellationToken);
-        if (expectedPrincipal is null)
+        var expected = await Coordinator.ExecuteAsync(async (transaction, ct) =>
+        {
+            var principal = await Repository.GetExpectedPrincipalAsync(
+                query.PaymentReference, query.Service, transaction, ct);
+            var external = principal is null ? null : await Repository.GetBoundExternalReferenceAsync(
+                query.PaymentReference, transaction, ct);
+            return TransactionDecision<(Money? Principal, string? External)>.Commit((principal, external));
+        }, cancellationToken);
+        if (expected.Principal is null)
         {
             return Result<OutcomeEvidence>.Failure(ErrorCode.NotFound, query.CorrelationId);
         }
 
+        // A bound reference from the original execution/callback overrides an untrusted
+        // caller hint, including for recovery after an initial timeout.
+        var verifiedQuery = query with { OriginalExternalReference = expected.External ?? query.OriginalExternalReference };
         var evidence = aquaConfiguration.Service == query.Service
-            ? await aquaCo.QueryStatusAsync(query, expectedPrincipal, cancellationToken)
-            : await electroCo.QueryStatusAsync(query, expectedPrincipal, cancellationToken);
+            ? await aquaCo.QueryStatusAsync(verifiedQuery, expected.Principal, cancellationToken)
+            : topupConfiguration.Service == query.Service
+                ? await topup.QueryStatusAsync(verifiedQuery, expected.Principal, cancellationToken)
+                : await electroCo.QueryStatusAsync(verifiedQuery, expected.Principal, cancellationToken);
         return Result<OutcomeEvidence>.Success(evidence, query.CorrelationId);
     }
 

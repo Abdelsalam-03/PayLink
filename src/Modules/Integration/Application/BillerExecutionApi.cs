@@ -18,7 +18,9 @@ internal sealed class BillerExecutionApi(
     ElectroCoV1Configuration configuration,
     ElectroCoV1Adapter electroCo,
     AquaCoConfiguration aquaConfiguration,
-    AquaCoAdapter aquaCo) : IBillerExecutionApi
+    AquaCoAdapter aquaCo,
+    TopUpNetConfiguration topupConfiguration,
+    TopUpNetAdapter topup) : IBillerExecutionApi
 {
     internal const string OutcomeEventType = nameof(BillerOutcomeObservedV1);
 
@@ -89,6 +91,8 @@ internal sealed class BillerExecutionApi(
         // HTTP has its own finite timeout, and this execution is never retried.
         var evidence = aquaConfiguration.Service == request.Service
             ? await aquaCo.ExecuteAsync(request, CancellationToken.None)
+            : topupConfiguration.Service == request.Service
+                ? await topup.ExecuteAsync(request, CancellationToken.None)
             : await electroCo.ExecuteAsync(request, CancellationToken.None);
         var persisted = await coordinator.ExecuteAsync(async (transaction, ct) =>
         {
@@ -129,5 +133,6 @@ internal sealed class BillerExecutionApi(
         request.IntentId != Guid.Empty && request.Principal.Amount == decimal.Round(request.Principal.Amount, 2);
 
     private bool Supported(ServiceKey service) =>
-        configuration.Service == service || aquaConfiguration.Service == service;
+        configuration.Service == service || aquaConfiguration.Service == service ||
+        topupConfiguration.Service == service;
 }
