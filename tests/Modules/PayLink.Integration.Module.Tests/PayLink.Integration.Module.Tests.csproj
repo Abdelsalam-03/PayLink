@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../../../src/Modules/Integration/PayLink.Integration.csproj" />
     <ProjectReference Include="../../../src/BuildingBlocks/PayLink.BuildingBlocks.Infrastructure/PayLink.BuildingBlocks.Infrastructure.csproj" />
   </ItemGroup>
