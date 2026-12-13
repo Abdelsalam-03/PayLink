@@ -10,6 +10,7 @@ using PayLink.Integration.Infrastructure;
 namespace PayLink.Integration.Application;
 
 internal sealed class BillerIntegrationApi(ElectroCoV1Configuration configuration, ElectroCoV1Adapter electroCo,
+    AquaCoConfiguration aquaConfiguration, AquaCoAdapter aquaCo,
     IServiceProvider services)
     : IBillerIntegrationApi
 {
@@ -19,7 +20,7 @@ internal sealed class BillerIntegrationApi(ElectroCoV1Configuration configuratio
     public Task<Result<IntegrationCapabilities>> GetCapabilitiesAsync(
         GetCapabilitiesQuery query, CancellationToken cancellationToken = default)
     {
-        var registered = configuration.Service == query.Service;
+        var registered = configuration.Service == query.Service || aquaConfiguration.Service == query.Service;
         return Task.FromResult(Result<IntegrationCapabilities>.Success(
             new IntegrationCapabilities(registered, registered, registered, BillerCallbackMode.None), NewCorrelationId()));
     }
@@ -29,7 +30,9 @@ internal sealed class BillerIntegrationApi(ElectroCoV1Configuration configuratio
     {
         var status = configuration.Service?.BillerId == query.BillerId
             ? await electroCo.ProbeAsync(cancellationToken)
-            : BillerAvailabilityStatus.Unavailable;
+            : aquaConfiguration.Service?.BillerId == query.BillerId
+                ? await aquaCo.ProbeAsync(cancellationToken)
+                : BillerAvailabilityStatus.Unavailable;
         return Result<Availability>.Success(new Availability(status, DateTimeOffset.UtcNow), NewCorrelationId());
     }
 
@@ -41,8 +44,13 @@ internal sealed class BillerIntegrationApi(ElectroCoV1Configuration configuratio
             return Task.FromResult(Result<BillerInquiryResult>.Failure(ErrorCode.InvalidInput, NewCorrelationId()));
         }
 
-        return configuration.Service == query.Service
-            ? electroCo.InquireAsync(query, cancellationToken)
+        if (configuration.Service == query.Service)
+        {
+            return electroCo.InquireAsync(query, cancellationToken);
+        }
+
+        return aquaConfiguration.Service == query.Service
+            ? aquaCo.InquireAsync(query, cancellationToken)
             : Task.FromResult(Result<BillerInquiryResult>.Failure(ErrorCode.BillerUnavailable, query.CorrelationId));
     }
 
@@ -55,7 +63,7 @@ internal sealed class BillerIntegrationApi(ElectroCoV1Configuration configuratio
                 string.IsNullOrWhiteSpace(query.CorrelationId) ? NewCorrelationId() : query.CorrelationId);
         }
 
-        if (configuration.Service != query.Service)
+        if (configuration.Service != query.Service && aquaConfiguration.Service != query.Service)
         {
             return Result<OutcomeEvidence>.Failure(ErrorCode.BillerUnavailable, query.CorrelationId);
         }
@@ -68,7 +76,9 @@ internal sealed class BillerIntegrationApi(ElectroCoV1Configuration configuratio
             return Result<OutcomeEvidence>.Failure(ErrorCode.NotFound, query.CorrelationId);
         }
 
-        var evidence = await electroCo.QueryStatusAsync(query, expectedPrincipal, cancellationToken);
+        var evidence = aquaConfiguration.Service == query.Service
+            ? await aquaCo.QueryStatusAsync(query, expectedPrincipal, cancellationToken)
+            : await electroCo.QueryStatusAsync(query, expectedPrincipal, cancellationToken);
         return Result<OutcomeEvidence>.Success(evidence, query.CorrelationId);
     }
 

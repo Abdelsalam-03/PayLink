@@ -15,9 +15,36 @@ public static class ModuleRegistration
         services.AddScoped<ExecutionRepository>();
         services.AddScoped<IBillerExecutionApi, BillerExecutionApi>();
         services.AddSingleton(provider => ElectroCoV1Configuration.Read(provider.GetService<IConfiguration>()));
+        services.AddSingleton(provider =>
+        {
+            var aqua = AquaCoConfiguration.Read(provider.GetService<IConfiguration>());
+            var electro = provider.GetRequiredService<ElectroCoV1Configuration>();
+            if (aqua.Service is { } aquaService && electro.Service?.BillerId == aquaService.BillerId)
+            {
+                throw new InvalidOperationException("A biller ID cannot select both ElectroCo and AquaCo.");
+            }
+
+            return aqua;
+        });
         services.AddHttpClient<ElectroCoV1Adapter>((provider, client) =>
         {
             var configuration = provider.GetRequiredService<ElectroCoV1Configuration>();
+            client.BaseAddress = configuration.BaseAddress;
+            client.Timeout = configuration.Timeout;
+        }).ConfigurePrimaryHttpMessageHandler((handler, _) =>
+        {
+            if (handler is SocketsHttpHandler sockets)
+            {
+                sockets.AllowAutoRedirect = false;
+            }
+            else if (handler is HttpClientHandler http)
+            {
+                http.AllowAutoRedirect = false;
+            }
+        });
+        services.AddHttpClient<AquaCoAdapter>((provider, client) =>
+        {
+            var configuration = provider.GetRequiredService<AquaCoConfiguration>();
             client.BaseAddress = configuration.BaseAddress;
             client.Timeout = configuration.Timeout;
         }).ConfigurePrimaryHttpMessageHandler((handler, _) =>
