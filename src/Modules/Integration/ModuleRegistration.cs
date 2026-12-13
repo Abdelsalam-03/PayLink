@@ -5,6 +5,7 @@ using PayLink.BuildingBlocks.Infrastructure;
 using PayLink.Integration.Application;
 using PayLink.Integration.Contracts;
 using PayLink.Integration.Contracts.Interfaces;
+using PayLink.Integration.Contracts.Jobs;
 using PayLink.Integration.Infrastructure;
 
 namespace PayLink.Integration;
@@ -15,10 +16,15 @@ public static class ModuleRegistration
     {
         services.AddPayLinkMigration("integration", 1, IntegrationMigration.Sql);
         services.AddPayLinkMigration("integration", 2, IntegrationCallbackMigration.Sql);
+        services.AddPayLinkMigration("integration", 3, IntegrationRecoveryMigration.Sql);
         services.AddScoped<ExecutionRepository>();
+        services.AddScoped<RecoveryRepository>();
         services.AddScoped<CallbackRepository>();
         services.AddScoped<ICallbackAcceptance, TopUpNetCallbackHandler>();
         services.AddScoped<IBillerExecutionApi, BillerExecutionApi>();
+        services.AddPayLinkJobHandler<StatusCheckDueV1, StatusCheckJobHandler>(nameof(StatusCheckDueV1), 1);
+        services.AddPayLinkJobHandler<ConfirmationDeadlineDueV1, ConfirmationDeadlineJobHandler>(
+            nameof(ConfirmationDeadlineDueV1), 1);
         services.AddSingleton(provider => ElectroCoV1Configuration.Read(provider.GetService<IConfiguration>()));
         services.AddSingleton(provider =>
         {

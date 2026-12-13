@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using PayLink.BuildingBlocks.Contracts.Common;
 using PayLink.BuildingBlocks.Contracts.Transactions;
@@ -115,9 +117,53 @@ internal sealed class BillerIntegrationApi(ElectroCoV1Configuration configuratio
             : Result<OutcomeEvidence>.Success(evidence, evidence.CorrelationId);
     }
 
-    public Task<Result<Page<OutcomeEvidence>>> GetBillerHistoryAsync(
-        GetBillerHistoryQuery query, CancellationToken cancellationToken = default) =>
-        UnavailableAsync<Page<OutcomeEvidence>>();
+    public async Task<Result<Page<OutcomeEvidence>>> GetBillerHistoryAsync(
+        GetBillerHistoryQuery query, CancellationToken cancellationToken = default)
+    {
+        var correlation = NewCorrelationId();
+        if (string.IsNullOrWhiteSpace(query.PaymentReference) || query.Page is null ||
+            query.Page.Limit is < 1 or > 100)
+        {
+            return Result<Page<OutcomeEvidence>>.Failure(ErrorCode.InvalidInput, correlation);
+        }
+
+        HistoryCursor? cursor = null;
+        if (query.Page.Cursor is { } text)
+        {
+            try
+            {
+                cursor = JsonSerializer.Deserialize<HistoryCursor>(Convert.FromBase64String(text));
+                if (cursor is null || cursor.EvidenceId == Guid.Empty)
+                {
+                    return Result<Page<OutcomeEvidence>>.Failure(ErrorCode.InvalidInput, correlation);
+                }
+            }
+            catch (Exception error) when (error is FormatException or JsonException)
+            {
+                return Result<Page<OutcomeEvidence>>.Failure(ErrorCode.InvalidInput, correlation);
+            }
+        }
+
+        var result = await Coordinator.ExecuteAsync(async (transaction, ct) =>
+        {
+            var claim = await Repository.GetClaimAsync(query.PaymentReference, transaction, ct);
+            var items = claim is null ? null : await Repository.GetHistoryAsync(query.PaymentReference,
+                query.Page.Limit + 1, cursor?.ReceivedAtUtc, cursor?.EvidenceId, transaction, ct);
+            return TransactionDecision<List<StoredHistoryRow>?>.Commit(items);
+        }, cancellationToken);
+        if (result is null)
+        {
+            return Result<Page<OutcomeEvidence>>.Failure(ErrorCode.NotFound, correlation);
+        }
+
+        var hasMore = result.Count > query.Page.Limit;
+        var pageItems = result.Take(query.Page.Limit).Select(row => row.Evidence).ToImmutableArray();
+        var last = hasMore ? result[query.Page.Limit - 1] : null;
+        var next = last is null ? null : Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(
+            new HistoryCursor(last.StoredAtUtc, last.Evidence.EvidenceId)));
+        return Result<Page<OutcomeEvidence>>.Success(new Page<OutcomeEvidence>(pageItems,
+            query.Page, next), correlation);
+    }
 
     public Task<Result<SettlementImportResult>> ImportSettlementAsync(
         ImportSettlementCommand command, CancellationToken cancellationToken = default) =>
@@ -132,4 +178,6 @@ internal sealed class BillerIntegrationApi(ElectroCoV1Configuration configuratio
         Task.FromResult(Result<T>.Failure(ErrorCode.TransientInfrastructureError, correlationId ?? NewCorrelationId()));
 
     private static string NewCorrelationId() => Guid.NewGuid().ToString("N");
+
+    private sealed record HistoryCursor(DateTimeOffset ReceivedAtUtc, Guid EvidenceId);
 }

@@ -182,6 +182,8 @@ A failure callback uses status "failed" with "failureCode":"FINAL_NO_TOPUP" for 
 
 ## Outcome and timing rules
 
+**P10 implementation note:** Integration now persists the separate TopUpNet confirmation deadline job together with the accepted observation. At expiry it emits `CONFIRMATION_DEADLINE` as inconclusive evidence. Payments remains responsible for the `Unknown` transition, retaining the hold, and calling `ScheduleStatusQueriesAsync` in T5. This supersedes the tentative assignment of deadline-job persistence to Payments in the timing proposal below; see [the recovery handoff](part-3-recovery-handoff.md).
+
 | Observation | Canonical outcome | IsAuthoritative | Consequence |
 | --- | --- | --- | --- |
 | ElectroCo PAID, AquaCo AQ-000, or TopUpNet success, with matching terminal evidence | Confirmed | true | Payments may capture once. |

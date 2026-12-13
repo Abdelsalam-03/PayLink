@@ -1,19 +1,23 @@
 using PayLink.BuildingBlocks.Contracts.Common;
 using PayLink.BuildingBlocks.Contracts.Events;
+using PayLink.BuildingBlocks.Contracts.Jobs;
 using PayLink.BuildingBlocks.Contracts.Time;
 using PayLink.BuildingBlocks.Contracts.Transactions;
 using PayLink.Integration.Contracts.Commands;
 using PayLink.Integration.Contracts.DTOs;
 using PayLink.Integration.Contracts.Events;
 using PayLink.Integration.Contracts.Interfaces;
+using PayLink.Integration.Contracts.Jobs;
 using PayLink.Integration.Infrastructure;
 
 namespace PayLink.Integration.Application;
 
 internal sealed class BillerExecutionApi(
     ExecutionRepository repository,
+    RecoveryRepository recovery,
     ITransactionCoordinator coordinator,
     IEventPublisher events,
+    IJobScheduler jobs,
     IClock clock,
     ElectroCoV1Configuration configuration,
     ElectroCoV1Adapter electroCo,
@@ -101,6 +105,15 @@ internal sealed class BillerExecutionApi(
                 new EventMetadata(evidence.EvidenceId, OutcomeEventType, 1, evidence.ReceivedAtUtc,
                     "integration", request.Actor.CorrelationId, AggregateReference: request.PaymentReference),
                 new BillerOutcomeObservedV1(evidence)), transaction, ct);
+            if (topupConfiguration.Service == request.Service && evidence.Outcome == BillerOutcome.Accepted)
+            {
+                await jobs.ScheduleAsync(new ScheduledJob<ConfirmationDeadlineDueV1>(
+                    RecoverySchedule.ConfirmationKey(request.PaymentReference),
+                    nameof(ConfirmationDeadlineDueV1), 1,
+                    clock.UtcNow + topupConfiguration.ConfirmationDeadline,
+                    new ConfirmationDeadlineDueV1(request.PaymentReference, request.Service),
+                    request.Actor, 3, TimeSpan.FromSeconds(10)), transaction, ct);
+            }
             return TransactionDecision<bool>.Commit(true);
         }, CancellationToken.None);
         if (!persisted)
@@ -119,10 +132,64 @@ internal sealed class BillerExecutionApi(
             new DispatchResult(command.Authorization.ClaimId, status, evidence), request.Actor.CorrelationId);
     }
 
-    public Task<Result<ScheduleAck>> ScheduleStatusQueriesAsync(ScheduleStatusQueriesCommand command,
-        ITransactionContext transaction, CancellationToken cancellationToken = default) =>
-        Task.FromResult(Result<ScheduleAck>.Failure(ErrorCode.TransientInfrastructureError,
-            command.Actor.CorrelationId));
+    public async Task<Result<ScheduleAck>> ScheduleStatusQueriesAsync(ScheduleStatusQueriesCommand command,
+        ITransactionContext transaction, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        ArgumentNullException.ThrowIfNull(transaction);
+        var correlation = command.Actor?.CorrelationId ?? Guid.NewGuid().ToString("N");
+        if (string.IsNullOrWhiteSpace(command.PaymentReference) || !Supported(command.Service) ||
+            string.IsNullOrWhiteSpace(command.Actor?.CorrelationId) ||
+            command.UnknownSinceUtc <= DateTimeOffset.UnixEpoch)
+        {
+            return Result<ScheduleAck>.Failure(ErrorCode.InvalidInput, correlation);
+        }
+
+        var claim = await recovery.LockClaimAsync(command.PaymentReference, transaction, cancellationToken);
+        if (claim is null || claim.Service != command.Service)
+        {
+            return Result<ScheduleAck>.Failure(ErrorCode.NotFound, correlation);
+        }
+
+        if (claim.DispatchState != "started")
+        {
+            return Result<ScheduleAck>.Failure(ErrorCode.InvalidTransition, correlation);
+        }
+
+        var existing = await recovery.ExistingEpisodeAsync(command.PaymentReference, transaction, cancellationToken);
+        if (existing is { } prior && prior != command.UnknownSinceUtc.ToUniversalTime())
+        {
+            return Result<ScheduleAck>.Failure(ErrorCode.IdempotencyConflict, correlation);
+        }
+
+        if (existing is not null)
+        {
+            return Result<ScheduleAck>.Success(new ScheduleAck(command.PaymentReference,
+                command.UnknownSinceUtc.ToUniversalTime(), true), correlation);
+        }
+
+        if (!await recovery.HasUnknownAsync(command.PaymentReference, transaction, cancellationToken) ||
+            await recovery.HasFinalAsync(command.PaymentReference, transaction, cancellationToken))
+        {
+            return Result<ScheduleAck>.Failure(ErrorCode.InvalidTransition, correlation);
+        }
+
+        var inserted = await recovery.InsertEpisodeAsync(command.PaymentReference, command.UnknownSinceUtc,
+            transaction, cancellationToken);
+        for (var slot = 1; slot <= 3; slot++)
+        {
+            await jobs.ScheduleAsync(new ScheduledJob<StatusCheckDueV1>(
+                RecoverySchedule.StatusKey(command.PaymentReference, command.UnknownSinceUtc, slot),
+                nameof(StatusCheckDueV1), 1,
+                RecoverySchedule.StatusDue(command.UnknownSinceUtc, slot),
+                new StatusCheckDueV1(command.PaymentReference, command.Service,
+                    command.UnknownSinceUtc.ToUniversalTime(), slot),
+                claim.Actor, 3, TimeSpan.FromSeconds(10)), transaction, cancellationToken);
+        }
+
+        return Result<ScheduleAck>.Success(new ScheduleAck(command.PaymentReference,
+            command.UnknownSinceUtc.ToUniversalTime(), !inserted), correlation);
+    }
 
     private static bool Valid(ExecutionRequest? request) =>
         request is { Actor: not null, Inputs: not null } &&

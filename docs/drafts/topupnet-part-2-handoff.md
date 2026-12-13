@@ -1,6 +1,6 @@
 # TopUpNet callback and confirmation handoff to Payments
 
-This records the local Part 3 implementation decision from the [provider wire contract](biller-platform-wire-contracts.md). Payments owns payment state and the confirmation deadline. Integration owns the unique dispatch claim and the callback receipt/evidence/outbox transaction.
+This records the local Part 3 implementation decision from the [provider wire contract](biller-platform-wire-contracts.md). Payments owns payment state and the confirmation policy. Integration owns the unique dispatch claim, the durable deadline trigger, and the callback receipt/evidence/outbox transaction.
 
 ## What Integration now produces
 
@@ -11,12 +11,12 @@ This records the local Part 3 implementation decision from the [provider wire co
 
 ## Payments owner action
 
-1. On accepted evidence, leave the payment in `SentToBiller` with its hold. Persist a **separate, configurable final-confirmation deadline**; the draft contract proposes 10 minutes from the first accepted observation. Do not reset the deadline on a repeated accepted observation.
-2. At that deadline, if no definitive outcome has been applied, enter `Unknown` and retain the hold. Use the original reference for status recovery, not another execution. The existing `OutcomeSource.LiveResponse` with reason `CONFIRMATION_DEADLINE` is the draft way to describe this inconclusive transition; Payments should confirm that choice before implementing the job.
+1. On accepted evidence, leave the payment in `SentToBiller` with its hold. Integration persists a separate `ConfirmationDeadlineDueV1` job with the accepted observation. Its default is 10 minutes, configurable through `ConfirmationDeadlineMilliseconds`. Do not reset it on repeated acceptance.
+2. At that deadline, Integration emits an inconclusive `OutcomeSource.LiveResponse` observation with reason `CONFIRMATION_DEADLINE` if it has not recorded a definitive outcome. Payments must then enter `Unknown`, retain the hold, and call `ScheduleStatusQueriesAsync` in its T5 transaction. Status recovery uses the original reference and never sends another execution.
 3. Consume `BillerOutcomeObservedV1` idempotently by `EvidenceId` and payment reference. Check principal and service against the payment's stored terms. Apply one terminal outcome once, including when callback races with 202 or status. Retain the payment's original initiator when posting money and notifying the customer.
 
-`src/Modules/Payments/ModuleRegistration.cs` is currently a stub, so this Part 3 slice does not schedule or apply the Payments deadline. The owner should review the 10-minute default, the `CONFIRMATION_DEADLINE` evidence mapping, and the pending-versus-final race before implementing that lifecycle step.
+`src/Modules/Payments/ModuleRegistration.cs` is currently a stub, so the deadline job and event exist but the Payments state transition and fund hold behavior cannot run end to end yet. The owner should review the 10-minute default, the `CONFIRMATION_DEADLINE` evidence mapping, and the pending-versus-final race before implementing that lifecycle step.
 
 ## Local mock configuration
 
-PayLink Integration uses `PayLink:Integration:Billers:topupnet:{BillerId,ServiceId,BaseUrl,CallbackSecret,TimeoutMilliseconds}`. The mock uses `TopUpNet:{CallbackUrl,CallbackSecret,CallbackDelayMilliseconds,WorkerIntervalMilliseconds,QuoteTtlSeconds,Outcome,DataDirectory}`. `Outcome=failed` records a fenced `FINAL_NO_TOPUP`; otherwise the final result is success. Mount `DataDirectory` as a writable volume for attempts and callback retry state. Configure the same dedicated callback secret on both sides, supply it through local environment or secret configuration, and use HTTPS outside the local mock network. No secret belongs in committed appsettings.
+PayLink Integration uses `PayLink:Integration:Billers:topupnet:{BillerId,ServiceId,BaseUrl,CallbackSecret,TimeoutMilliseconds,ConfirmationDeadlineMilliseconds}`. The mock uses `TopUpNet:{CallbackUrl,CallbackSecret,CallbackDelayMilliseconds,WorkerIntervalMilliseconds,QuoteTtlSeconds,Outcome,DataDirectory}`. `Outcome=failed` records a fenced `FINAL_NO_TOPUP`; otherwise the final result is success. Mount `DataDirectory` as a writable volume for attempts and callback retry state. Configure the same dedicated callback secret on both sides, supply it through local environment or secret configuration, and use HTTPS outside the local mock network. No secret belongs in committed appsettings.

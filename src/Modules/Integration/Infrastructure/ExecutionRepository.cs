@@ -10,6 +10,7 @@ using PayLink.Integration.Contracts.DTOs;
 namespace PayLink.Integration.Infrastructure;
 
 internal sealed record StoredExecutionClaim(Guid ClaimId, string Fingerprint, string DispatchState);
+internal sealed record StoredHistoryRow(OutcomeEvidence Evidence, DateTimeOffset StoredAtUtc);
 
 internal sealed class ExecutionRepository(PostgresCommandFactory commands)
 {
@@ -131,6 +132,16 @@ internal sealed class ExecutionRepository(PostgresCommandFactory commands)
         command.Parameters.AddWithValue("observation", JsonSerializer.Serialize(evidence));
         command.Parameters.AddWithValue("received_at_utc", evidence.ReceivedAtUtc);
         await command.ExecuteNonQueryAsync(cancellationToken);
+
+        if (evidence.IsAuthoritative && evidence.Outcome is BillerOutcome.Confirmed or BillerOutcome.Refused)
+        {
+            await using var deactivate = commands.CreateCommand("""
+                UPDATE integration.recovery_episodes SET active = false
+                WHERE payment_reference = @payment_reference AND active = true
+                """, transaction);
+            deactivate.Parameters.AddWithValue("payment_reference", evidence.PaymentReference);
+            await deactivate.ExecuteNonQueryAsync(cancellationToken);
+        }
     }
 
     internal async Task<Money?> GetExpectedPrincipalAsync(string paymentReference, ServiceKey service,
@@ -170,5 +181,37 @@ internal sealed class ExecutionRepository(PostgresCommandFactory commands)
         command.Parameters.AddWithValue("evidence_id", evidenceId);
         var value = await command.ExecuteScalarAsync(cancellationToken);
         return value is string json ? JsonSerializer.Deserialize<OutcomeEvidence>(json) : null;
+    }
+
+    internal async Task<List<StoredHistoryRow>> GetHistoryAsync(string paymentReference, int take,
+        DateTimeOffset? beforeTime, Guid? beforeId, ITransactionContext transaction,
+        CancellationToken cancellationToken)
+    {
+        var filter = beforeTime is null ? "" :
+            "AND (received_at_utc < @before_time OR (received_at_utc = @before_time AND evidence_id < @before_id))";
+        await using var command = commands.CreateCommand($"""
+            SELECT observation::text, received_at_utc FROM integration.outcome_evidence
+            WHERE payment_reference = @reference {filter}
+            ORDER BY received_at_utc DESC, evidence_id DESC LIMIT @take
+            """, transaction);
+        command.Parameters.AddWithValue("reference", paymentReference);
+        command.Parameters.AddWithValue("take", take);
+        if (beforeTime is { } time)
+        {
+            command.Parameters.AddWithValue("before_time", time.ToUniversalTime());
+            command.Parameters.AddWithValue("before_id", beforeId!.Value);
+        }
+
+        var evidence = new List<StoredHistoryRow>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            var observation = JsonSerializer.Deserialize<OutcomeEvidence>(reader.GetString(0))
+                ?? throw new InvalidOperationException("Stored outcome evidence is invalid.");
+            evidence.Add(new StoredHistoryRow(observation,
+                new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime(1), DateTimeKind.Utc))));
+        }
+
+        return evidence;
     }
 }
