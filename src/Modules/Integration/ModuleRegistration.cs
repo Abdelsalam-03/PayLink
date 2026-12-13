@@ -114,6 +114,7 @@ public static class ModuleRegistration
         });
         services.AddHttpClient<SettlementDownloader>()
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+        services.AddScoped<BillerAdapterRegistry>();
         return services.AddScoped<IBillerIntegrationApi, BillerIntegrationApi>();
     }
 

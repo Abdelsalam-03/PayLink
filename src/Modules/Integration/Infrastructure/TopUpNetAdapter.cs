@@ -9,9 +9,9 @@ using PayLink.Integration.Contracts.Queries;
 
 namespace PayLink.Integration.Infrastructure;
 
-internal sealed class TopUpNetAdapter(HttpClient client)
+internal sealed class TopUpNetAdapter(HttpClient client) : IBillerProviderAdapter
 {
-    internal async Task<Result<BillerInquiryResult>> InquireAsync(BillerInquiryQuery query,
+    public async Task<Result<BillerInquiryResult>> InquireAsync(BillerInquiryQuery query,
         CancellationToken cancellationToken)
     {
         if (!Mobile(query.Inputs, out var mobile) ||
@@ -51,7 +51,7 @@ internal sealed class TopUpNetAdapter(HttpClient client)
         }
     }
 
-    internal async Task<BillerAvailabilityStatus> ProbeAsync(CancellationToken cancellationToken)
+    public async Task<BillerAvailabilityStatus> ProbeAsync(CancellationToken cancellationToken)
     {
         try
         {
@@ -65,7 +65,7 @@ internal sealed class TopUpNetAdapter(HttpClient client)
         }
     }
 
-    internal async Task<OutcomeEvidence> ExecuteAsync(ExecutionRequest request, CancellationToken cancellationToken)
+    public async Task<OutcomeEvidence> ExecuteAsync(ExecutionRequest request, CancellationToken cancellationToken)
     {
         var query = new QueryStatusQuery(request.PaymentReference, request.Service, null, request.Actor.CorrelationId);
         if (!Mobile(request.Inputs, out var mobile))
@@ -87,7 +87,7 @@ internal sealed class TopUpNetAdapter(HttpClient client)
         }
     }
 
-    internal async Task<OutcomeEvidence> QueryStatusAsync(QueryStatusQuery query, Money? expected,
+    public async Task<OutcomeEvidence> QueryStatusAsync(QueryStatusQuery query, Money? expected,
         CancellationToken cancellationToken)
     {
         try

@@ -14,11 +14,7 @@ using PayLink.Integration.Infrastructure;
 
 namespace PayLink.Integration.Application;
 
-internal sealed class BillerIntegrationApi(ElectroCoV1Configuration configuration, ElectroCoV1Adapter electroCo,
-    AquaCoConfiguration aquaConfiguration, AquaCoAdapter aquaCo,
-    TopUpNetConfiguration topupConfiguration, TopUpNetAdapter topup,
-    BillerIsolationRegistry isolation,
-    IServiceProvider services)
+internal sealed class BillerIntegrationApi(BillerAdapterRegistry adapters, IServiceProvider services)
     : IBillerIntegrationApi
 {
     private ExecutionRepository Repository => services.GetRequiredService<ExecutionRepository>();
@@ -27,33 +23,26 @@ internal sealed class BillerIntegrationApi(ElectroCoV1Configuration configuratio
     public Task<Result<IntegrationCapabilities>> GetCapabilitiesAsync(
         GetCapabilitiesQuery query, CancellationToken cancellationToken = default)
     {
-        var registered = configuration.Service == query.Service || aquaConfiguration.Service == query.Service ||
-            topupConfiguration.Service == query.Service;
+        var selected = adapters.ForService(query.Service);
+        var registered = selected is not null;
         return Task.FromResult(Result<IntegrationCapabilities>.Success(
             new IntegrationCapabilities(registered, registered, registered,
-                topupConfiguration.Service == query.Service ? BillerCallbackMode.Asynchronous : BillerCallbackMode.None),
+                selected?.CallbackMode ?? BillerCallbackMode.None),
             NewCorrelationId()));
     }
 
     public async Task<Result<Availability>> GetAvailabilityAsync(
         GetAvailabilityQuery query, CancellationToken cancellationToken = default)
     {
-        var policy = configuration.Service?.BillerId == query.BillerId ? isolation.Electro :
-            aquaConfiguration.Service?.BillerId == query.BillerId ? isolation.Aqua :
-            topupConfiguration.Service?.BillerId == query.BillerId ? isolation.TopUp : null;
-        if (policy?.IsUnavailable == true)
+        var selected = adapters.ForBiller(query.BillerId);
+        if (selected?.Isolation.IsUnavailable == true)
         {
             return Result<Availability>.Success(
                 new Availability(BillerAvailabilityStatus.Unavailable, DateTimeOffset.UtcNow), NewCorrelationId());
         }
 
-        var status = configuration.Service?.BillerId == query.BillerId
-            ? await electroCo.ProbeAsync(cancellationToken)
-            : aquaConfiguration.Service?.BillerId == query.BillerId
-                ? await aquaCo.ProbeAsync(cancellationToken)
-                : topupConfiguration.Service?.BillerId == query.BillerId
-                    ? await topup.ProbeAsync(cancellationToken)
-                    : BillerAvailabilityStatus.Unavailable;
+        var status = selected is null ? BillerAvailabilityStatus.Unavailable :
+            await selected.Adapter.ProbeAsync(cancellationToken);
         return Result<Availability>.Success(new Availability(status, DateTimeOffset.UtcNow), NewCorrelationId());
     }
 
@@ -65,18 +54,8 @@ internal sealed class BillerIntegrationApi(ElectroCoV1Configuration configuratio
             return Task.FromResult(Result<BillerInquiryResult>.Failure(ErrorCode.InvalidInput, NewCorrelationId()));
         }
 
-        if (configuration.Service == query.Service)
-        {
-            return electroCo.InquireAsync(query, cancellationToken);
-        }
-
-        if (aquaConfiguration.Service == query.Service)
-        {
-            return aquaCo.InquireAsync(query, cancellationToken);
-        }
-
-        return topupConfiguration.Service == query.Service
-            ? topup.InquireAsync(query, cancellationToken)
+        return adapters.ForService(query.Service) is { } selected
+            ? selected.Adapter.InquireAsync(query, cancellationToken)
             : Task.FromResult(Result<BillerInquiryResult>.Failure(ErrorCode.BillerUnavailable, query.CorrelationId));
     }
 
@@ -89,8 +68,8 @@ internal sealed class BillerIntegrationApi(ElectroCoV1Configuration configuratio
                 string.IsNullOrWhiteSpace(query.CorrelationId) ? NewCorrelationId() : query.CorrelationId);
         }
 
-        if (configuration.Service != query.Service && aquaConfiguration.Service != query.Service &&
-            topupConfiguration.Service != query.Service)
+        var selected = adapters.ForService(query.Service);
+        if (selected is null)
         {
             return Result<OutcomeEvidence>.Failure(ErrorCode.BillerUnavailable, query.CorrelationId);
         }
@@ -111,11 +90,7 @@ internal sealed class BillerIntegrationApi(ElectroCoV1Configuration configuratio
         // A bound reference from the original execution/callback overrides an untrusted
         // caller hint, including for recovery after an initial timeout.
         var verifiedQuery = query with { OriginalExternalReference = expected.External ?? query.OriginalExternalReference };
-        var evidence = aquaConfiguration.Service == query.Service
-            ? await aquaCo.QueryStatusAsync(verifiedQuery, expected.Principal, cancellationToken)
-            : topupConfiguration.Service == query.Service
-                ? await topup.QueryStatusAsync(verifiedQuery, expected.Principal, cancellationToken)
-                : await electroCo.QueryStatusAsync(verifiedQuery, expected.Principal, cancellationToken);
+        var evidence = await selected.Adapter.QueryStatusAsync(verifiedQuery, expected.Principal, cancellationToken);
         return Result<OutcomeEvidence>.Success(evidence, query.CorrelationId);
     }
 

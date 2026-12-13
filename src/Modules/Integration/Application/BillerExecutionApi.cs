@@ -19,12 +19,7 @@ internal sealed class BillerExecutionApi(
     IEventPublisher events,
     IJobScheduler jobs,
     IClock clock,
-    ElectroCoV1Configuration configuration,
-    ElectroCoV1Adapter electroCo,
-    AquaCoConfiguration aquaConfiguration,
-    AquaCoAdapter aquaCo,
-    TopUpNetConfiguration topupConfiguration,
-    TopUpNetAdapter topup) : IBillerExecutionApi
+    BillerAdapterRegistry adapters) : IBillerExecutionApi
 {
     internal const string OutcomeEventType = nameof(BillerOutcomeObservedV1);
 
@@ -38,7 +33,7 @@ internal sealed class BillerExecutionApi(
                 request.Actor?.CorrelationId is { Length: > 0 } correlation ? correlation : Guid.NewGuid().ToString("N"));
         }
 
-        if (!Supported(request.Service))
+        if (adapters.ForService(request.Service) is null)
         {
             return Result<ExecutionClaim>.Failure(ErrorCode.BillerUnavailable, request.Actor.CorrelationId);
         }
@@ -75,7 +70,8 @@ internal sealed class BillerExecutionApi(
                 request?.Actor?.CorrelationId is { Length: > 0 } correlation ? correlation : Guid.NewGuid().ToString("N"));
         }
 
-        if (!Supported(request.Service))
+        var selected = adapters.ForService(request.Service);
+        if (selected is null)
         {
             return Result<DispatchResult>.Failure(ErrorCode.BillerUnavailable, request.Actor.CorrelationId);
         }
@@ -93,11 +89,7 @@ internal sealed class BillerExecutionApi(
 
         // Do not propagate caller cancellation after the attempt has been durably marked started.
         // HTTP has its own finite timeout, and this execution is never retried.
-        var evidence = aquaConfiguration.Service == request.Service
-            ? await aquaCo.ExecuteAsync(request, CancellationToken.None)
-            : topupConfiguration.Service == request.Service
-                ? await topup.ExecuteAsync(request, CancellationToken.None)
-            : await electroCo.ExecuteAsync(request, CancellationToken.None);
+        var evidence = await selected.Adapter.ExecuteAsync(request, CancellationToken.None);
         var persisted = await coordinator.ExecuteAsync(async (transaction, ct) =>
         {
             await repository.SaveEvidenceAsync(command.Authorization.ClaimId, evidence, transaction, ct);
@@ -105,12 +97,12 @@ internal sealed class BillerExecutionApi(
                 new EventMetadata(evidence.EvidenceId, OutcomeEventType, 1, evidence.ReceivedAtUtc,
                     "integration", request.Actor.CorrelationId, AggregateReference: request.PaymentReference),
                 new BillerOutcomeObservedV1(evidence)), transaction, ct);
-            if (topupConfiguration.Service == request.Service && evidence.Outcome == BillerOutcome.Accepted)
+            if (selected.ConfirmationDeadline is { } deadline && evidence.Outcome == BillerOutcome.Accepted)
             {
                 await jobs.ScheduleAsync(new ScheduledJob<ConfirmationDeadlineDueV1>(
                     RecoverySchedule.ConfirmationKey(request.PaymentReference),
                     nameof(ConfirmationDeadlineDueV1), 1,
-                    clock.UtcNow + topupConfiguration.ConfirmationDeadline,
+                    clock.UtcNow + deadline,
                     new ConfirmationDeadlineDueV1(request.PaymentReference, request.Service),
                     request.Actor, 3, TimeSpan.FromSeconds(10)), transaction, ct);
             }
@@ -138,7 +130,7 @@ internal sealed class BillerExecutionApi(
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(transaction);
         var correlation = command.Actor?.CorrelationId ?? Guid.NewGuid().ToString("N");
-        if (string.IsNullOrWhiteSpace(command.PaymentReference) || !Supported(command.Service) ||
+        if (string.IsNullOrWhiteSpace(command.PaymentReference) || adapters.ForService(command.Service) is null ||
             string.IsNullOrWhiteSpace(command.Actor?.CorrelationId) ||
             command.UnknownSinceUtc <= DateTimeOffset.UnixEpoch)
         {
@@ -199,7 +191,4 @@ internal sealed class BillerExecutionApi(
         request.Service.BillerId != Guid.Empty && request.Service.ServiceId != Guid.Empty &&
         request.IntentId != Guid.Empty && request.Principal.Amount == decimal.Round(request.Principal.Amount, 2);
 
-    private bool Supported(ServiceKey service) =>
-        configuration.Service == service || aquaConfiguration.Service == service ||
-        topupConfiguration.Service == service;
 }

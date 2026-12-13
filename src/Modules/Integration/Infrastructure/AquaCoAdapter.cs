@@ -10,12 +10,12 @@ using PayLink.Integration.Contracts.Queries;
 
 namespace PayLink.Integration.Infrastructure;
 
-internal sealed class AquaCoAdapter(HttpClient client)
+internal sealed class AquaCoAdapter(HttpClient client) : IBillerProviderAdapter
 {
     private static readonly XNamespace Soap = "http://schemas.xmlsoap.org/soap/envelope/";
     private static readonly XNamespace Aqua = "urn:paylink:aquaco:v1";
 
-    internal async Task<Result<BillerInquiryResult>> InquireAsync(
+    public async Task<Result<BillerInquiryResult>> InquireAsync(
         BillerInquiryQuery query, CancellationToken cancellationToken)
     {
         if (query.Inputs?.Fields is not { } fields ||
@@ -68,7 +68,7 @@ internal sealed class AquaCoAdapter(HttpClient client)
         }
     }
 
-    internal async Task<BillerAvailabilityStatus> ProbeAsync(CancellationToken cancellationToken)
+    public async Task<BillerAvailabilityStatus> ProbeAsync(CancellationToken cancellationToken)
     {
         try
         {
@@ -86,7 +86,7 @@ internal sealed class AquaCoAdapter(HttpClient client)
         }
     }
 
-    internal Task<OutcomeEvidence> ExecuteAsync(ExecutionRequest request, CancellationToken cancellationToken) =>
+    public Task<OutcomeEvidence> ExecuteAsync(ExecutionRequest request, CancellationToken cancellationToken) =>
         ObserveAsync("PayBill", Element("PayBill",
                 Element("ClientTxnId", request.PaymentReference),
                 Element("InvoiceNo", request.BillReference),
@@ -95,7 +95,7 @@ internal sealed class AquaCoAdapter(HttpClient client)
             new QueryStatusQuery(request.PaymentReference, request.Service, null, request.Actor.CorrelationId),
             request.Principal, OutcomeSource.LiveResponse, cancellationToken);
 
-    internal Task<OutcomeEvidence> QueryStatusAsync(QueryStatusQuery query, Money? expectedPrincipal,
+    public Task<OutcomeEvidence> QueryStatusAsync(QueryStatusQuery query, Money? expectedPrincipal,
         CancellationToken cancellationToken) =>
         ObserveAsync("GetPaymentStatus", Element("GetPaymentStatus",
                 Element("ClientTxnId", query.PaymentReference)),

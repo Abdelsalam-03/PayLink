@@ -9,9 +9,9 @@ using PayLink.Integration.Contracts.Queries;
 
 namespace PayLink.Integration.Infrastructure;
 
-internal sealed class ElectroCoV1Adapter(HttpClient client)
+internal sealed class ElectroCoV1Adapter(HttpClient client) : IBillerProviderAdapter
 {
-    internal async Task<Result<BillerInquiryResult>> InquireAsync(
+    public async Task<Result<BillerInquiryResult>> InquireAsync(
         BillerInquiryQuery query, CancellationToken cancellationToken)
     {
         if (query.Inputs?.Fields is not { } fields || !fields.TryGetValue("meterNumber", out var value) ||
@@ -59,7 +59,7 @@ internal sealed class ElectroCoV1Adapter(HttpClient client)
         }
     }
 
-    internal async Task<BillerAvailabilityStatus> ProbeAsync(CancellationToken cancellationToken)
+    public async Task<BillerAvailabilityStatus> ProbeAsync(CancellationToken cancellationToken)
     {
         try
         {
@@ -78,7 +78,7 @@ internal sealed class ElectroCoV1Adapter(HttpClient client)
     }
 
     // The dispatch coordinator will decide when this method may be called.
-    internal async Task<OutcomeEvidence> ExecuteAsync(ExecutionRequest request, CancellationToken cancellationToken)
+    public async Task<OutcomeEvidence> ExecuteAsync(ExecutionRequest request, CancellationToken cancellationToken)
     {
         const OutcomeSource source = OutcomeSource.LiveResponse;
         var context = new QueryStatusQuery(request.PaymentReference, request.Service, null, request.Actor.CorrelationId);
@@ -97,7 +97,7 @@ internal sealed class ElectroCoV1Adapter(HttpClient client)
         return await ObservePaymentAsync(outbound, context, request.Principal, source, cancellationToken);
     }
 
-    internal async Task<OutcomeEvidence> QueryStatusAsync(
+    public async Task<OutcomeEvidence> QueryStatusAsync(
         QueryStatusQuery query, Money? expectedPrincipal, CancellationToken cancellationToken)
     {
         const OutcomeSource source = OutcomeSource.StatusQuery;
