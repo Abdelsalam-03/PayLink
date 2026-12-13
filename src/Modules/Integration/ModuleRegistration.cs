@@ -53,11 +53,13 @@ public static class ModuleRegistration
 
             return topup;
         });
+        services.AddSingleton(provider => TestCoConfiguration.Read(provider.GetService<IConfiguration>()));
         services.AddSingleton(provider => new BillerIsolationRegistry(
             provider.GetService<IConfiguration>(), provider.GetService<IClock>() ?? new BillerWallClock(),
             provider.GetRequiredService<ElectroCoV1Configuration>(),
             provider.GetRequiredService<AquaCoConfiguration>(),
-            provider.GetRequiredService<TopUpNetConfiguration>()));
+            provider.GetRequiredService<TopUpNetConfiguration>(),
+            provider.GetRequiredService<TestCoConfiguration>()));
         services.AddHttpClient<ElectroCoV1Adapter>((provider, client) =>
         {
             var configuration = provider.GetRequiredService<ElectroCoV1Configuration>();
@@ -101,6 +103,24 @@ public static class ModuleRegistration
             client.Timeout = provider.GetRequiredService<BillerIsolationRegistry>().TopUp.Settings.OverallTimeout;
         }).AddHttpMessageHandler(provider => new BillerIsolationHandler(
             provider.GetRequiredService<BillerIsolationRegistry>().TopUp))
+        .ConfigurePrimaryHttpMessageHandler((handler, _) =>
+        {
+            if (handler is SocketsHttpHandler sockets)
+            {
+                sockets.AllowAutoRedirect = false;
+            }
+            else if (handler is HttpClientHandler http)
+            {
+                http.AllowAutoRedirect = false;
+            }
+        });
+        services.AddHttpClient<TestCoAdapter>((provider, client) =>
+        {
+            var configuration = provider.GetRequiredService<TestCoConfiguration>();
+            client.BaseAddress = configuration.BaseAddress;
+            client.Timeout = provider.GetRequiredService<BillerIsolationRegistry>().TestCo.Settings.OverallTimeout;
+        }).AddHttpMessageHandler(provider => new BillerIsolationHandler(
+            provider.GetRequiredService<BillerIsolationRegistry>().TestCo))
         .ConfigurePrimaryHttpMessageHandler((handler, _) =>
         {
             if (handler is SocketsHttpHandler sockets)

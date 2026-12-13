@@ -2,6 +2,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 COPY Directory.Build.props ./
+COPY mocks/MockSettlementFeed.cs mocks/MockSettlementFeed.cs
 COPY mocks/AquaCo/ mocks/AquaCo/
 RUN dotnet restore mocks/AquaCo/PayLink.Mock.AquaCo.csproj
 RUN dotnet publish mocks/AquaCo/PayLink.Mock.AquaCo.csproj -c Release -o /app/publish --no-restore

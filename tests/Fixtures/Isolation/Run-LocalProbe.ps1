@@ -61,6 +61,22 @@ foreach ($mode in $Modes) {
             if (-not $ready) { throw "$($names[$index]) mock did not start for mode $mode." }
         }
 
+        $healthClient = [Net.Http.HttpClient]::new()
+        try {
+            for ($index = 0; $index -lt $names.Count; $index++) {
+                $name = $names[$index]
+                $port = $BasePort + $index
+                $response = $healthClient.GetAsync("http://127.0.0.1:$port/health").GetAwaiter().GetResult()
+                $expectedStatus = if ($mode -eq $name) { 503 } else { 200 }
+                if ([int]$response.StatusCode -ne $expectedStatus) {
+                    throw "$name health returned $([int]$response.StatusCode) in $mode mode; expected $expectedStatus."
+                }
+                Write-Host "mock=$name mode=$mode health=$([int]$response.StatusCode)"
+                $response.Dispose()
+            }
+        }
+        finally { $healthClient.Dispose() }
+
         $env:PAYLINK_PROBE_ELECTRO_URL = "http://127.0.0.1:$BasePort/"
         $env:PAYLINK_PROBE_AQUA_URL = "http://127.0.0.1:$($BasePort + 1)/"
         $env:PAYLINK_PROBE_TOPUP_URL = "http://127.0.0.1:$($BasePort + 2)/"

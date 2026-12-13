@@ -1,6 +1,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY Directory.Build.props ./
+COPY mocks/MockSettlementFeed.cs mocks/MockSettlementFeed.cs
 COPY mocks/TopUpNet/ mocks/TopUpNet/
 RUN dotnet restore mocks/TopUpNet/PayLink.Mock.TopUpNet.csproj
 RUN dotnet publish mocks/TopUpNet/PayLink.Mock.TopUpNet.csproj -c Release -o /app/publish --no-restore

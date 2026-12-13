@@ -25,12 +25,14 @@ internal sealed class BillerAdapterRegistry
     public BillerAdapterRegistry(ElectroCoV1Configuration electroConfiguration, ElectroCoV1Adapter electro,
         AquaCoConfiguration aquaConfiguration, AquaCoAdapter aqua,
         TopUpNetConfiguration topupConfiguration, TopUpNetAdapter topup,
+        TestCoConfiguration testCoConfiguration, TestCoAdapter testCo,
         BillerIsolationRegistry isolation)
     {
         Add(electroConfiguration.Service, electro, isolation.Electro, BillerCallbackMode.None, null);
         Add(aquaConfiguration.Service, aqua, isolation.Aqua, BillerCallbackMode.None, null);
         Add(topupConfiguration.Service, topup, isolation.TopUp, BillerCallbackMode.Asynchronous,
             topupConfiguration.ConfirmationDeadline);
+        Add(testCoConfiguration.Service, testCo, isolation.TestCo, BillerCallbackMode.None, null);
     }
 
     internal RegisteredBillerAdapter? ForService(ServiceKey service) => byService.GetValueOrDefault(service);

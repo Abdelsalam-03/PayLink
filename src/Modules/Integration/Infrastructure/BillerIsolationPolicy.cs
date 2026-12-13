@@ -202,7 +202,8 @@ internal sealed class BillerCircuitOpenException() : HttpRequestException("Bille
 internal sealed class BillerQueueFullException() : HttpRequestException("Biller queue is full or wait expired.");
 
 internal sealed class BillerIsolationRegistry(IConfiguration? configuration, IClock clock,
-    ElectroCoV1Configuration electro, AquaCoConfiguration aqua, TopUpNetConfiguration topup)
+    ElectroCoV1Configuration electro, AquaCoConfiguration aqua, TopUpNetConfiguration topup,
+    TestCoConfiguration testco)
 {
     internal BillerIsolationPolicy Electro { get; } = new(
         BillerIsolationSettings.Read(configuration, "electroco", electro.Timeout), clock);
@@ -210,6 +211,8 @@ internal sealed class BillerIsolationRegistry(IConfiguration? configuration, ICl
         BillerIsolationSettings.Read(configuration, "aquaco", aqua.Timeout), clock);
     internal BillerIsolationPolicy TopUp { get; } = new(
         BillerIsolationSettings.Read(configuration, "topupnet", topup.Timeout), clock);
+    internal BillerIsolationPolicy TestCo { get; } = new(
+        BillerIsolationSettings.Read(configuration, "testco", testco.Timeout), clock);
 }
 
 internal sealed class BillerWallClock : IClock

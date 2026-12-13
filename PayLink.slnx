@@ -21,6 +21,7 @@
     <Project Path="mocks/TopUpNet/PayLink.Mock.TopUpNet.csproj" />
     <Project Path="mocks/AquaCo/PayLink.Mock.AquaCo.csproj" />
     <Project Path="mocks/ElectroCo/PayLink.Mock.ElectroCo.csproj" />
+    <Project Path="mocks/TestCo/PayLink.Mock.TestCo.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/PayLink.Tests/PayLink.Tests.csproj" />

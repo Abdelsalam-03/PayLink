@@ -2,6 +2,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 COPY Directory.Build.props ./
+COPY mocks/MockSettlementFeed.cs mocks/MockSettlementFeed.cs
 COPY mocks/ElectroCo/ mocks/ElectroCo/
 RUN dotnet restore mocks/ElectroCo/PayLink.Mock.ElectroCo.csproj
 RUN dotnet publish mocks/ElectroCo/PayLink.Mock.ElectroCo.csproj \
