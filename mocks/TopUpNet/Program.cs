@@ -30,6 +30,7 @@ app.Use(async (context, next) =>
 });
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+MockSettlementFeed.Map(app, builder.Configuration, "TopUpNet", "TU");
 app.MapPost("/v1/quotes", (QuoteRequest request, TopupStore store) =>
 {
     if (string.IsNullOrWhiteSpace(request.Mobile) || !WireMoney.TryParse(request.Amount, request.Currency,

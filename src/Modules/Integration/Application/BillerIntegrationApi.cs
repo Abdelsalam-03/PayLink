@@ -1,10 +1,13 @@
 using System.Collections.Immutable;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using PayLink.BuildingBlocks.Contracts.Common;
+using PayLink.BuildingBlocks.Contracts.Events;
 using PayLink.BuildingBlocks.Contracts.Transactions;
 using PayLink.Integration.Contracts.Commands;
 using PayLink.Integration.Contracts.DTOs;
+using PayLink.Integration.Contracts.Events;
 using PayLink.Integration.Contracts.Interfaces;
 using PayLink.Integration.Contracts.Queries;
 using PayLink.Integration.Infrastructure;
@@ -175,14 +178,97 @@ internal sealed class BillerIntegrationApi(ElectroCoV1Configuration configuratio
             query.Page, next), correlation);
     }
 
-    public Task<Result<SettlementImportResult>> ImportSettlementAsync(
-        ImportSettlementCommand command, CancellationToken cancellationToken = default) =>
-        UnavailableAsync<SettlementImportResult>(
-            string.IsNullOrWhiteSpace(command.CorrelationId) ? NewCorrelationId() : command.CorrelationId);
+    public async Task<Result<SettlementImportResult>> ImportSettlementAsync(
+        ImportSettlementCommand command, CancellationToken cancellationToken = default)
+    {
+        var correlation = string.IsNullOrWhiteSpace(command?.CorrelationId)
+            ? NewCorrelationId() : command.CorrelationId;
+        if (command is null || command.BillerId == Guid.Empty || command.CairoDay == default ||
+            string.IsNullOrWhiteSpace(command.SourceReference) ||
+            string.IsNullOrWhiteSpace(command.CorrelationId))
+            return Result<SettlementImportResult>.Failure(ErrorCode.InvalidInput, correlation);
 
-    public Task<Result<SettlementPage>> GetSettlementAsync(
-        GetSettlementQuery query, CancellationToken cancellationToken = default) =>
-        UnavailableAsync<SettlementPage>();
+        SettlementCandidate candidate;
+        try
+        {
+            // The provider download and all file validation happen before opening a DB transaction.
+            candidate = await services.GetRequiredService<SettlementDownloader>()
+                .DownloadAsync(command, cancellationToken);
+        }
+        catch (Exception error) when (error is SettlementFileException or HttpRequestException or
+            JsonException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            return Result<SettlementImportResult>.Failure(ErrorCode.TransientInfrastructureError, correlation);
+        }
+
+        return await Coordinator.ExecuteAsync(async (transaction, ct) =>
+        {
+            var repository = services.GetRequiredService<SettlementRepository>();
+            if (await repository.TryInsertAsync(candidate, transaction, ct))
+            {
+                var imported = candidate.Import;
+                await services.GetRequiredService<IEventPublisher>().EnqueueAsync(
+                    new EventEnvelope<SettlementReadyV1>(
+                        new EventMetadata(imported.ImportId, nameof(SettlementReadyV1), 1,
+                            imported.ReceivedAtUtc, "integration", correlation,
+                            AggregateReference: imported.ImportId.ToString("N")),
+                        new SettlementReadyV1(imported.ImportId, imported.BillerId, imported.CairoDay,
+                            imported.Checksum, imported.IsComplete, imported.ReceivedAtUtc)), transaction, ct);
+                return TransactionDecision<Result<SettlementImportResult>>.Commit(
+                    Result<SettlementImportResult>.Success(imported, correlation));
+            }
+
+            var existing = await repository.FindIdentityAsync(command.BillerId, command.CairoDay,
+                candidate.ProviderFileId, transaction, ct)
+                ?? throw new InvalidOperationException("The conflicting settlement import disappeared.");
+            var result = existing.Import.Checksum == candidate.Import.Checksum &&
+                existing.SourceReference == command.SourceReference
+                ? Result<SettlementImportResult>.Success(existing.Import, correlation)
+                : Result<SettlementImportResult>.Failure(ErrorCode.IdempotencyConflict, correlation);
+            return TransactionDecision<Result<SettlementImportResult>>.Commit(result);
+        }, cancellationToken);
+    }
+
+    public async Task<Result<SettlementPage>> GetSettlementAsync(
+        GetSettlementQuery query, CancellationToken cancellationToken = default)
+    {
+        var correlation = NewCorrelationId();
+        if (query is null || query.ImportId == Guid.Empty || query.Page is null ||
+            query.Page.Limit is < 1 or > 100)
+            return Result<SettlementPage>.Failure(ErrorCode.InvalidInput, correlation);
+
+        string? after = null;
+        if (query.Page.Cursor is { } cursor)
+        {
+            try
+            {
+                after = new UTF8Encoding(false, true).GetString(Convert.FromBase64String(cursor));
+                if (string.IsNullOrWhiteSpace(after) || after.Length > 256)
+                    return Result<SettlementPage>.Failure(ErrorCode.InvalidInput, correlation);
+            }
+            catch (Exception error) when (error is FormatException or DecoderFallbackException)
+            {
+                return Result<SettlementPage>.Failure(ErrorCode.InvalidInput, correlation);
+            }
+        }
+
+        var stored = await Coordinator.ExecuteAsync(async (transaction, ct) =>
+        {
+            var repository = services.GetRequiredService<SettlementRepository>();
+            var import = await repository.GetImportAsync(query.ImportId, transaction, ct);
+            var rows = import is null ? null : await repository.GetRowsAsync(query.ImportId, after,
+                query.Page.Limit + 1, transaction, ct);
+            return TransactionDecision<(SettlementImportResult? Import, List<SettlementRow>? Rows)>
+                .Commit((import, rows));
+        }, cancellationToken);
+        if (stored.Import is null || stored.Rows is null)
+            return Result<SettlementPage>.Failure(ErrorCode.NotFound, correlation);
+        var more = stored.Rows.Count > query.Page.Limit;
+        var items = stored.Rows.Take(query.Page.Limit).ToImmutableArray();
+        var next = more ? Convert.ToBase64String(Encoding.UTF8.GetBytes(items[^1].SourceRowId)) : null;
+        return Result<SettlementPage>.Success(new SettlementPage(stored.Import,
+            new Page<SettlementRow>(items, query.Page, next)), correlation);
+    }
 
     private static Task<Result<T>> UnavailableAsync<T>(string? correlationId = null) =>
         Task.FromResult(Result<T>.Failure(ErrorCode.TransientInfrastructureError, correlationId ?? NewCorrelationId()));

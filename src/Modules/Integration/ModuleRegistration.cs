@@ -18,9 +18,11 @@ public static class ModuleRegistration
         services.AddPayLinkMigration("integration", 1, IntegrationMigration.Sql);
         services.AddPayLinkMigration("integration", 2, IntegrationCallbackMigration.Sql);
         services.AddPayLinkMigration("integration", 3, IntegrationRecoveryMigration.Sql);
+        services.AddPayLinkMigration("integration", 4, IntegrationSettlementMigration.Sql);
         services.AddScoped<ExecutionRepository>();
         services.AddScoped<RecoveryRepository>();
         services.AddScoped<CallbackRepository>();
+        services.AddScoped<SettlementRepository>();
         services.AddScoped<ICallbackAcceptance, TopUpNetCallbackHandler>();
         services.AddScoped<IBillerExecutionApi, BillerExecutionApi>();
         services.AddPayLinkJobHandler<StatusCheckDueV1, StatusCheckJobHandler>(nameof(StatusCheckDueV1), 1);
@@ -110,6 +112,8 @@ public static class ModuleRegistration
                 http.AllowAutoRedirect = false;
             }
         });
+        services.AddHttpClient<SettlementDownloader>()
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
         return services.AddScoped<IBillerIntegrationApi, BillerIntegrationApi>();
     }
 

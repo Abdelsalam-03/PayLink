@@ -42,6 +42,7 @@ app.Use(async (context, next) =>
 });
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+MockSettlementFeed.Map(app, builder.Configuration, "ElectroCo", "EC");
 
 app.MapGet("/v1/bills/{meterNumber}", IResult (string meterNumber) =>
     meterNumber == testMeterNumber

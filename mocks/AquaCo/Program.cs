@@ -45,6 +45,7 @@ app.Use(async (context, next) =>
     await next(context);
 });
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+MockSettlementFeed.Map(app, builder.Configuration, "AquaCo", "AQ");
 
 app.MapPost("/soap", async Task<IResult> (HttpRequest request, PaymentStore store, CancellationToken ct) =>
 {
