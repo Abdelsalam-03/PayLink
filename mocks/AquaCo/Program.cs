@@ -20,10 +20,30 @@ if (delayMilliseconds is < 0 or > 60_000)
 {
     throw new InvalidOperationException("AquaCo:DelayMilliseconds must be between 0 and 60000.");
 }
+var faultMode = settings["FaultMode"] ?? "None";
+if (faultMode is not ("None" or "Unavailable" or "Delay"))
+{
+    throw new InvalidOperationException("AquaCo:FaultMode must be None, Unavailable, or Delay.");
+}
+var faultDelay = settings.GetValue("FaultDelayMilliseconds", 12_000);
+if (faultDelay is < 0 or > 60_000)
+{
+    throw new InvalidOperationException("AquaCo:FaultDelayMilliseconds must be between 0 and 60000.");
+}
 
 var dataDirectory = settings["DataDirectory"] ?? Path.Combine(Path.GetTempPath(), "paylink-aquaco");
 builder.Services.AddSingleton(new PaymentStore(dataDirectory));
 var app = builder.Build();
+app.Use(async (context, next) =>
+{
+    if (faultMode == "Unavailable")
+    {
+        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+        return;
+    }
+    if (faultMode == "Delay") await Task.Delay(faultDelay, context.RequestAborted);
+    await next(context);
+});
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
 app.MapPost("/soap", async Task<IResult> (HttpRequest request, PaymentStore store, CancellationToken ct) =>

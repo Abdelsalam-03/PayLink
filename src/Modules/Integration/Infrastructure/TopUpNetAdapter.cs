@@ -24,8 +24,12 @@ internal sealed class TopUpNetAdapter(HttpClient client)
 
         try
         {
-            using var response = await client.PostAsJsonAsync("v1/quotes",
-                new QuoteRequest(mobile, Format(amount), "EGP"), cancellationToken);
+            using var outbound = new HttpRequestMessage(HttpMethod.Post, "v1/quotes")
+            {
+                Content = JsonContent.Create(new QuoteRequest(mobile, Format(amount), "EGP"))
+            };
+            BillerRequestOptions.Mark(outbound, BillerRequestKind.Inquiry);
+            using var response = await client.SendAsync(outbound, cancellationToken);
             if (response.StatusCode != HttpStatusCode.OK || !HasJson(response))
             {
                 return Result<BillerInquiryResult>.Failure(ErrorCode.BillerUnavailable, query.CorrelationId);
@@ -88,8 +92,10 @@ internal sealed class TopUpNetAdapter(HttpClient client)
     {
         try
         {
-            using var response = await client.GetAsync(
-                $"v1/topups/{Uri.EscapeDataString(query.PaymentReference)}", cancellationToken);
+            using var outbound = new HttpRequestMessage(HttpMethod.Get,
+                $"v1/topups/{Uri.EscapeDataString(query.PaymentReference)}");
+            BillerRequestOptions.Mark(outbound, BillerRequestKind.Status);
+            using var response = await client.SendAsync(outbound, cancellationToken);
             return await ReadOutcomeAsync(response, query, expected, OutcomeSource.StatusQuery, cancellationToken);
         }
         catch (Exception error) when (WireFailure(error, cancellationToken))

@@ -14,6 +14,7 @@ namespace PayLink.Integration.Application;
 internal sealed class BillerIntegrationApi(ElectroCoV1Configuration configuration, ElectroCoV1Adapter electroCo,
     AquaCoConfiguration aquaConfiguration, AquaCoAdapter aquaCo,
     TopUpNetConfiguration topupConfiguration, TopUpNetAdapter topup,
+    BillerIsolationRegistry isolation,
     IServiceProvider services)
     : IBillerIntegrationApi
 {
@@ -34,6 +35,15 @@ internal sealed class BillerIntegrationApi(ElectroCoV1Configuration configuratio
     public async Task<Result<Availability>> GetAvailabilityAsync(
         GetAvailabilityQuery query, CancellationToken cancellationToken = default)
     {
+        var policy = configuration.Service?.BillerId == query.BillerId ? isolation.Electro :
+            aquaConfiguration.Service?.BillerId == query.BillerId ? isolation.Aqua :
+            topupConfiguration.Service?.BillerId == query.BillerId ? isolation.TopUp : null;
+        if (policy?.IsUnavailable == true)
+        {
+            return Result<Availability>.Success(
+                new Availability(BillerAvailabilityStatus.Unavailable, DateTimeOffset.UtcNow), NewCorrelationId());
+        }
+
         var status = configuration.Service?.BillerId == query.BillerId
             ? await electroCo.ProbeAsync(cancellationToken)
             : aquaConfiguration.Service?.BillerId == query.BillerId

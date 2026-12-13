@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Routing;
+using PayLink.BuildingBlocks.Contracts.Time;
 using PayLink.BuildingBlocks.Infrastructure;
 using PayLink.Integration.Application;
 using PayLink.Integration.Contracts;
@@ -50,12 +51,19 @@ public static class ModuleRegistration
 
             return topup;
         });
+        services.AddSingleton(provider => new BillerIsolationRegistry(
+            provider.GetService<IConfiguration>(), provider.GetService<IClock>() ?? new BillerWallClock(),
+            provider.GetRequiredService<ElectroCoV1Configuration>(),
+            provider.GetRequiredService<AquaCoConfiguration>(),
+            provider.GetRequiredService<TopUpNetConfiguration>()));
         services.AddHttpClient<ElectroCoV1Adapter>((provider, client) =>
         {
             var configuration = provider.GetRequiredService<ElectroCoV1Configuration>();
             client.BaseAddress = configuration.BaseAddress;
-            client.Timeout = configuration.Timeout;
-        }).ConfigurePrimaryHttpMessageHandler((handler, _) =>
+            client.Timeout = provider.GetRequiredService<BillerIsolationRegistry>().Electro.Settings.OverallTimeout;
+        }).AddHttpMessageHandler(provider => new BillerIsolationHandler(
+            provider.GetRequiredService<BillerIsolationRegistry>().Electro))
+        .ConfigurePrimaryHttpMessageHandler((handler, _) =>
         {
             if (handler is SocketsHttpHandler sockets)
             {
@@ -70,8 +78,10 @@ public static class ModuleRegistration
         {
             var configuration = provider.GetRequiredService<AquaCoConfiguration>();
             client.BaseAddress = configuration.BaseAddress;
-            client.Timeout = configuration.Timeout;
-        }).ConfigurePrimaryHttpMessageHandler((handler, _) =>
+            client.Timeout = provider.GetRequiredService<BillerIsolationRegistry>().Aqua.Settings.OverallTimeout;
+        }).AddHttpMessageHandler(provider => new BillerIsolationHandler(
+            provider.GetRequiredService<BillerIsolationRegistry>().Aqua))
+        .ConfigurePrimaryHttpMessageHandler((handler, _) =>
         {
             if (handler is SocketsHttpHandler sockets)
             {
@@ -86,8 +96,10 @@ public static class ModuleRegistration
         {
             var configuration = provider.GetRequiredService<TopUpNetConfiguration>();
             client.BaseAddress = configuration.BaseAddress;
-            client.Timeout = configuration.Timeout;
-        }).ConfigurePrimaryHttpMessageHandler((handler, _) =>
+            client.Timeout = provider.GetRequiredService<BillerIsolationRegistry>().TopUp.Settings.OverallTimeout;
+        }).AddHttpMessageHandler(provider => new BillerIsolationHandler(
+            provider.GetRequiredService<BillerIsolationRegistry>().TopUp))
+        .ConfigurePrimaryHttpMessageHandler((handler, _) =>
         {
             if (handler is SocketsHttpHandler sockets)
             {

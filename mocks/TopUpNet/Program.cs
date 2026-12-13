@@ -4,10 +4,30 @@ using System.Text;
 using System.Text.Json;
 
 var builder = WebApplication.CreateBuilder(args);
+var faultMode = builder.Configuration["TopUpNet:FaultMode"] ?? "None";
+if (faultMode is not ("None" or "Unavailable" or "Delay"))
+{
+    throw new InvalidOperationException("TopUpNet:FaultMode must be None, Unavailable, or Delay.");
+}
+var faultDelay = builder.Configuration.GetValue("TopUpNet:FaultDelayMilliseconds", 12_000);
+if (faultDelay is < 0 or > 60_000)
+{
+    throw new InvalidOperationException("TopUpNet:FaultDelayMilliseconds must be between 0 and 60000.");
+}
 builder.Services.AddHttpClient();
 builder.Services.AddSingleton<TopupStore>();
 builder.Services.AddHostedService<CallbackWorker>();
 var app = builder.Build();
+app.Use(async (context, next) =>
+{
+    if (faultMode == "Unavailable")
+    {
+        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+        return;
+    }
+    if (faultMode == "Delay") await Task.Delay(faultDelay, context.RequestAborted);
+    await next(context);
+});
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapPost("/v1/quotes", (QuoteRequest request, TopupStore store) =>
@@ -209,6 +229,7 @@ internal sealed class CallbackWorker(TopupStore store, IConfiguration configurat
 
     private async Task DeliverAsync(Attempt attempt, CancellationToken cancellationToken)
     {
+        if (configuration["TopUpNet:FaultMode"] == "Unavailable") return;
         var callbackUrl = configuration["TopUpNet:CallbackUrl"];
         var secret = configuration["TopUpNet:CallbackSecret"];
         if (!Uri.TryCreate(callbackUrl, UriKind.Absolute, out var url) ||

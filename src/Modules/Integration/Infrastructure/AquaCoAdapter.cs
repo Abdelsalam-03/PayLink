@@ -166,6 +166,12 @@ internal sealed class AquaCoAdapter(HttpClient client)
         {
             Content = new StringContent(envelope.ToString(SaveOptions.DisableFormatting), Encoding.UTF8, "text/xml")
         };
+        BillerRequestOptions.Mark(request, operation switch
+        {
+            "GetBill" => BillerRequestKind.Inquiry,
+            "GetPaymentStatus" => BillerRequestKind.Status,
+            _ => BillerRequestKind.Execution
+        });
         request.Headers.TryAddWithoutValidation("SOAPAction", $"\"urn:paylink:aquaco:v1/{operation}\"");
         using var response = await client.SendAsync(request, cancellationToken);
         if (response.StatusCode != HttpStatusCode.OK ||

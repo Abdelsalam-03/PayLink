@@ -22,8 +22,10 @@ internal sealed class ElectroCoV1Adapter(HttpClient client)
 
         try
         {
-            using var response = await client.GetAsync($"v1/bills/{Uri.EscapeDataString(value.Value.GetString()!)}",
-                cancellationToken);
+            using var outbound = new HttpRequestMessage(HttpMethod.Get,
+                $"v1/bills/{Uri.EscapeDataString(value.Value.GetString()!)}");
+            BillerRequestOptions.Mark(outbound, BillerRequestKind.Inquiry);
+            using var response = await client.SendAsync(outbound, cancellationToken);
             if (response.StatusCode != HttpStatusCode.OK)
             {
                 var error = response.StatusCode switch
@@ -106,6 +108,7 @@ internal sealed class ElectroCoV1Adapter(HttpClient client)
 
         using var outbound = new HttpRequestMessage(HttpMethod.Get,
             $"v1/payments/{Uri.EscapeDataString(query.PaymentReference)}");
+        BillerRequestOptions.Mark(outbound, BillerRequestKind.Status);
         return await ObservePaymentAsync(outbound, query, expectedPrincipal, source, cancellationToken);
     }
 

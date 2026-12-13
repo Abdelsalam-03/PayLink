@@ -16,10 +16,30 @@ if (!Enum.TryParse<ElectroCoScenario>(scenarioName, ignoreCase: true, out var sc
 
 var delayMilliseconds = configuration.GetValue("DelayMilliseconds", 12_000);
 ArgumentOutOfRangeException.ThrowIfNegative(delayMilliseconds);
+var faultMode = configuration["FaultMode"] ?? "None";
+if (faultMode is not ("None" or "Unavailable" or "Delay"))
+{
+    throw new InvalidOperationException("ElectroCo:FaultMode must be None, Unavailable, or Delay.");
+}
+var faultDelay = configuration.GetValue("FaultDelayMilliseconds", 12_000);
+if (faultDelay is < 0 or > 60_000)
+{
+    throw new InvalidOperationException("ElectroCo:FaultDelayMilliseconds must be between 0 and 60000.");
+}
 var paymentDirectory = configuration["DataDirectory"] ?? Path.Combine(Path.GetTempPath(), "paylink-electroco");
 builder.Services.AddSingleton(new PaymentStore(paymentDirectory));
 
 var app = builder.Build();
+app.Use(async (context, next) =>
+{
+    if (faultMode == "Unavailable")
+    {
+        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+        return;
+    }
+    if (faultMode == "Delay") await Task.Delay(faultDelay, context.RequestAborted);
+    await next(context);
+});
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 

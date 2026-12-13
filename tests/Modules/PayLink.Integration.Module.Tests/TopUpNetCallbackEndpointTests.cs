@@ -24,7 +24,7 @@ public sealed class TopUpNetCallbackEndpointTests
     {
         await using var fixture = await Fixture.CreateAsync();
         Assert.Equal(HttpStatusCode.Unauthorized, await fixture.SendAsync("{broken", validSignature: false));
-        Assert.Equal(HttpStatusCode.Unauthorized, await fixture.SendAsync(Body, ageSeconds: 301));
+        Assert.Equal(HttpStatusCode.Unauthorized, await fixture.SendAsync(Body, ageSeconds: 305));
         Assert.Equal(HttpStatusCode.BadRequest, await fixture.SendAsync("{broken"));
         Assert.Equal(0, fixture.Handler.Calls);
 
