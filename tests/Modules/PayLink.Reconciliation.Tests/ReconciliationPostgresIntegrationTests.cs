@@ -7,10 +7,12 @@ using PayLink.Audit.Contracts.Interfaces;
 using PayLink.BuildingBlocks.Contracts.Common;
 using PayLink.BuildingBlocks.Contracts.Events;
 using PayLink.BuildingBlocks.Contracts.Identity;
+using PayLink.BuildingBlocks.Contracts.Jobs;
 using PayLink.BuildingBlocks.Contracts.Time;
 using PayLink.BuildingBlocks.Contracts.Transactions;
 using PayLink.BuildingBlocks.Infrastructure;
 using PayLink.Integration.Contracts.DTOs;
+using PayLink.Integration.Contracts.Events;
 using PayLink.Integration.Contracts.Interfaces;
 using PayLink.Payments.Contracts.DTOs;
 using PayLink.Payments.Contracts.Events;
@@ -27,6 +29,21 @@ namespace PayLink.Reconciliation.Tests;
 
 public sealed class ReconciliationPostgresIntegrationTests
 {
+    [Fact]
+    public async Task FixtureProvider_ResolvesHostedServiceAndEventRegistry()
+    {
+        var integration = new ContractFake<IBillerIntegrationApi>();
+        var payments = new ContractFake<IPaymentsApi>();
+        var audit = new ContractFake<IAuditApi>();
+        await using var services = PostgresFixture.CreateProvider(
+            "Host=127.0.0.1;Database=unused",
+            new TestClock(DateTimeOffset.UtcNow),
+            integration.Api,
+            payments.Api,
+            audit.Api);
+        Assert.NotNull(services.GetRequiredService<IHostedService>());
+    }
+
     [PostgresFact]
     public async Task ComparisonProjectionsPagingAndReview_PersistInReconciliationSchema_WithAuditRollback()
     {
@@ -152,15 +169,24 @@ public sealed class ReconciliationPostgresIntegrationTests
             return new PostgresFixture(admin, dbName, builder.ConnectionString);
         }
 
-        internal ServiceProvider BuildProvider(IBillerIntegrationApi integrationApi, IPaymentsApi paymentsApi, IAuditApi auditApi)
+        internal ServiceProvider BuildProvider(IBillerIntegrationApi integrationApi, IPaymentsApi paymentsApi, IAuditApi auditApi) =>
+            CreateProvider(connectionString, Clock, integrationApi, paymentsApi, auditApi);
+
+        internal static ServiceProvider CreateProvider(
+            string connStr, IClock clock, IBillerIntegrationApi integrationApi, IPaymentsApi paymentsApi, IAuditApi auditApi)
         {
             var services = new ServiceCollection();
             services.AddLogging();
-            services.AddSingleton<IClock>(Clock);
+            services.AddSingleton<IClock>(clock);
             services.AddSingleton(integrationApi);
             services.AddSingleton(paymentsApi);
             services.AddSingleton(auditApi);
-            services.AddPayLinkInfrastructure(connectionString, o => { o.ApplyMigrations = true; o.EnableWorkers = false; });
+            services.AddPayLinkInfrastructure(connStr, o => { o.ApplyMigrations = true; o.EnableWorkers = false; });
+            services.AddPayLinkEventType<PaymentHeldV1>(nameof(PaymentHeldV1), 1);
+            services.AddPayLinkEventType<PaymentUnknownV1>(nameof(PaymentUnknownV1), 1);
+            services.AddPayLinkEventType<PaymentOutcomeV1>(nameof(PaymentOutcomeV1), 1);
+            services.AddPayLinkEventType<SettlementReadyV1>(nameof(SettlementReadyV1), 1);
+            services.AddPayLinkEventType<NightlyRunDueV1>(nameof(NightlyRunDueV1), 1);
             services.AddReconciliationModule();
             return services.BuildServiceProvider(validateScopes: true);
         }

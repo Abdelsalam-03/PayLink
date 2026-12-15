@@ -12,6 +12,10 @@ namespace PayLink.Fees.Infrastructure;
 
 internal sealed class PostgresFeesRepository(PostgresCommandFactory commands, IClock clock) : IFeesRepository
 {
+    private static readonly JsonSerializerOptions RuleJsonOptions = new()
+    {
+        AllowOutOfOrderMetadataProperties = true
+    };
     public async Task<StoredFeeRule?> GetActiveRuleByServiceAsync(
         ServiceKey service, ITransactionContext transaction, CancellationToken cancellationToken)
     {
@@ -101,7 +105,7 @@ internal sealed class PostgresFeesRepository(PostgresCommandFactory commands, IC
         ITransactionContext transaction,
         CancellationToken cancellationToken)
     {
-        var json = JsonSerializer.Serialize(definition);
+        var json = JsonSerializer.Serialize(definition, RuleJsonOptions);
         var sql = expectedPreviousVersion is null
             ? """
               INSERT INTO fees.fee_rules (rule_id, biller_id, service_id, rule_json, is_active, version, revision, updated_at)
@@ -232,18 +236,17 @@ internal sealed class PostgresFeesRepository(PostgresCommandFactory commands, IC
         return ReadCommission(reader);
     }
 
-    private static StoredFeeRule ReadRule(Npgsql.NpgsqlDataReader reader)
-    {
-        var definition = JsonSerializer.Deserialize<FeeRuleDefinition>(reader.GetString(3))
+    internal static FeeRuleDefinition DeserializeRuleDefinition(string json) =>
+        JsonSerializer.Deserialize<FeeRuleDefinition>(json, RuleJsonOptions)
             ?? throw new InvalidOperationException("Stored fee rule JSON is invalid.");
-        return new StoredFeeRule(
-            reader.GetGuid(0),
+
+    private static StoredFeeRule ReadRule(Npgsql.NpgsqlDataReader reader) =>
+        new(reader.GetGuid(0),
             new ServiceKey(reader.GetGuid(1), reader.GetGuid(2)),
-            definition,
+            DeserializeRuleDefinition(reader.GetString(3)),
             reader.GetBoolean(4),
             reader.GetInt64(5),
             reader.GetInt64(6));
-    }
 
     private static StoredPromotion ReadPromotion(Npgsql.NpgsqlDataReader reader) =>
         new(reader.GetGuid(0),

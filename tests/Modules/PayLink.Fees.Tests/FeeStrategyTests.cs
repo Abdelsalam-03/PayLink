@@ -3,6 +3,7 @@ using PayLink.BuildingBlocks.Contracts.Common;
 using PayLink.Fees.Contracts.Commands;
 using PayLink.Fees.Contracts.DTOs;
 using PayLink.Fees.Domain;
+using PayLink.Fees.Infrastructure;
 
 namespace PayLink.Fees.Tests;
 
@@ -112,5 +113,22 @@ public sealed class FeeStrategyTests
             null);
         Assert.False(FeeRuleValidator.IsValid(invalidPromo, out _));
         Assert.True(FeeRuleValidator.IsValid(ElectricityService));
+    }
+
+    [Fact]
+    public void PostgresFeesRepository_DeserializesRuleDefinition_WhenPostgresJsonbReordersKindProperty()
+    {
+        const string fixedJson = """{"Fee":{"Amount":2.50,"Currency":"EGP"},"kind":"fixed"}""";
+        const string percentageJson = """{"Rate":0.015,"MinimumFee":{"Amount":1.00,"Currency":"EGP"},"kind":"percentage"}""";
+        const string tieredJson = """{"Tiers":[{"Fee":{"Amount":2.00,"Currency":"EGP"},"MaximumPrincipalInclusive":{"Amount":200.00,"Currency":"EGP"}},{"Fee":{"Amount":4.00,"Currency":"EGP"},"MaximumPrincipalInclusive":null}],"kind":"tiered"}""";
+
+        var fixedRule = Assert.IsType<FixedFeeRule>(PostgresFeesRepository.DeserializeRuleDefinition(fixedJson));
+        Assert.Equal(2.50m, fixedRule.Fee.Amount);
+
+        var pctRule = Assert.IsType<PercentageFeeRule>(PostgresFeesRepository.DeserializeRuleDefinition(percentageJson));
+        Assert.Equal(0.015m, pctRule.Rate);
+
+        var tieredRule = Assert.IsType<TieredFeeRule>(PostgresFeesRepository.DeserializeRuleDefinition(tieredJson));
+        Assert.Equal(2, tieredRule.Tiers.Length);
     }
 }

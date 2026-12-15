@@ -4,6 +4,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Npgsql;
 using PayLink.AccountsWallet.Contracts.DTOs;
+using PayLink.AccountsWallet.Contracts.Events;
 using PayLink.AccountsWallet.Contracts.Interfaces;
 using PayLink.BuildingBlocks.Contracts.Common;
 using PayLink.BuildingBlocks.Contracts.Events;
@@ -22,6 +23,16 @@ namespace PayLink.Notifications.Tests;
 
 public sealed class NotificationsPostgresIntegrationTests
 {
+    [Fact]
+    public async Task FixtureProvider_ResolvesHostedServiceAndEventRegistry()
+    {
+        var accounts = new ContractFake<IAccountsApi>();
+        var sender = new FailingSmsSender();
+        await using var services = PostgresFixture.CreateProvider(
+            "Host=127.0.0.1;Database=unused", new TestClock(DateTimeOffset.UtcNow), accounts.Api, sender);
+        Assert.NotNull(services.GetRequiredService<IHostedService>());
+    }
+
     [PostgresFact]
     public async Task PaymentOutcomeEvent_EnqueuesAndDeliversViaOutboxInboxAndJobs_AndHandlesHc5Outage()
     {
@@ -141,7 +152,11 @@ public sealed class NotificationsPostgresIntegrationTests
             return new PostgresFixture(admin, dbName, builder.ConnectionString);
         }
 
-        internal ServiceProvider BuildProvider(IAccountsApi accountsApi, INotificationChannelSender sender)
+        internal ServiceProvider BuildProvider(IAccountsApi accountsApi, INotificationChannelSender sender) =>
+            CreateProvider(connectionString, Clock, accountsApi, sender);
+
+        internal static ServiceProvider CreateProvider(
+            string connStr, IClock clock, IAccountsApi accountsApi, INotificationChannelSender sender)
         {
             var config = new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?>
@@ -153,16 +168,17 @@ public sealed class NotificationsPostgresIntegrationTests
 
             var services = new ServiceCollection();
             services.AddLogging();
-            services.AddSingleton(Clock);
+            services.AddSingleton(clock);
             services.AddSingleton(accountsApi);
             services.AddSingleton(sender);
-            services.AddPayLinkInfrastructure(connectionString, o =>
+            services.AddPayLinkInfrastructure(connStr, o =>
             {
                 o.ApplyMigrations = true;
                 o.EnableWorkers = true;
                 o.PollInterval = TimeSpan.FromMilliseconds(50);
                 o.OutboxRetryDelay = TimeSpan.FromMilliseconds(50);
             });
+            services.AddPayLinkEventType<VerificationRequestedV1>(nameof(VerificationRequestedV1), 1);
             services.AddPayLinkEventType<PaymentOutcomeV1>(nameof(PaymentOutcomeV1), 1);
             services.AddNotificationsModule(config);
             return services.BuildServiceProvider(validateScopes: true);
