@@ -85,7 +85,7 @@ internal sealed class FeesService(
 
         return coordinator.ExecuteAsync(async (tx, ct) =>
         {
-            var existing = await repository.GetRuleByIdAsync(command.RuleId, tx, ct);
+            var existing = await repository.GetRuleByIdAsync(command.RuleId, tx, ct, forUpdate: true);
             if (!MatchesExpectedVersion(existing?.Version, command.ExpectedVersion))
             {
                 return TransactionDecision<Result<FeeRuleSnapshot>>.Rollback(
@@ -103,8 +103,13 @@ internal sealed class FeesService(
             }
 
             var nextVersion = (existing?.Version ?? 0) + 1;
-            var updated = await repository.UpsertRuleAsync(
-                command.RuleId, command.Service, command.Rule, command.IsActive, nextVersion, tx, ct);
+            var updated = await repository.TryUpsertRuleAsync(
+                command.RuleId, command.Service, command.Rule, command.IsActive, existing?.Version, nextVersion, tx, ct);
+            if (updated is null)
+            {
+                return TransactionDecision<Result<FeeRuleSnapshot>>.Rollback(
+                    Result<FeeRuleSnapshot>.Failure(ErrorCode.IdempotencyConflict, command.Actor.CorrelationId));
+            }
 
             var auditRecord = new AdministrativeAuditRecord(
                 new ActorIdentity(command.Actor.AccountId, command.Actor.Role),
@@ -152,7 +157,7 @@ internal sealed class FeesService(
 
         return coordinator.ExecuteAsync(async (tx, ct) =>
         {
-            var existing = await repository.GetPromotionByBillerAsync(command.BillerId, tx, ct);
+            var existing = await repository.GetPromotionByBillerAsync(command.BillerId, tx, ct, forUpdate: true);
             if (!MatchesExpectedVersion(existing?.Version, command.ExpectedVersion))
             {
                 return TransactionDecision<Result<PromotionSnapshot>>.Rollback(
@@ -161,8 +166,13 @@ internal sealed class FeesService(
 
             var promotionId = existing?.PromotionId ?? Guid.NewGuid();
             var nextVersion = (existing?.Version ?? 0) + 1;
-            var updated = await repository.UpsertPromotionAsync(
-                promotionId, command.BillerId, command.StartsOn, command.EndsOnInclusive, nextVersion, tx, ct);
+            var updated = await repository.TryUpsertPromotionAsync(
+                promotionId, command.BillerId, command.StartsOn, command.EndsOnInclusive, existing?.Version, nextVersion, tx, ct);
+            if (updated is null)
+            {
+                return TransactionDecision<Result<PromotionSnapshot>>.Rollback(
+                    Result<PromotionSnapshot>.Failure(ErrorCode.IdempotencyConflict, command.Actor.CorrelationId));
+            }
 
             var auditRecord = new AdministrativeAuditRecord(
                 new ActorIdentity(command.Actor.AccountId, command.Actor.Role),

@@ -28,12 +28,13 @@ internal sealed class PostgresFeesRepository(PostgresCommandFactory commands, IC
     }
 
     public async Task<StoredFeeRule?> GetRuleByIdAsync(
-        Guid ruleId, ITransactionContext transaction, CancellationToken cancellationToken)
+        Guid ruleId, ITransactionContext transaction, CancellationToken cancellationToken, bool forUpdate = false)
     {
-        await using var cmd = commands.CreateCommand("""
+        var lockClause = forUpdate ? " FOR UPDATE" : string.Empty;
+        await using var cmd = commands.CreateCommand($"""
             SELECT rule_id, biller_id, service_id, rule_json::text, is_active, version, revision
             FROM fees.fee_rules
-            WHERE rule_id = @id;
+            WHERE rule_id = @id{lockClause};
             """, transaction);
         cmd.Parameters.AddWithValue("id", ruleId);
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
@@ -41,12 +42,13 @@ internal sealed class PostgresFeesRepository(PostgresCommandFactory commands, IC
     }
 
     public async Task<StoredPromotion?> GetPromotionByBillerAsync(
-        Guid billerId, ITransactionContext transaction, CancellationToken cancellationToken)
+        Guid billerId, ITransactionContext transaction, CancellationToken cancellationToken, bool forUpdate = false)
     {
-        await using var cmd = commands.CreateCommand("""
+        var lockClause = forUpdate ? " FOR UPDATE" : string.Empty;
+        await using var cmd = commands.CreateCommand($"""
             SELECT promotion_id, biller_id, starts_on, ends_on_inclusive, version, revision
             FROM fees.promotions
-            WHERE biller_id = @biller;
+            WHERE biller_id = @biller{lockClause};
             """, transaction);
         cmd.Parameters.AddWithValue("biller", billerId);
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
@@ -89,29 +91,38 @@ internal sealed class PostgresFeesRepository(PostgresCommandFactory commands, IC
         return items;
     }
 
-    public async Task<StoredFeeRule> UpsertRuleAsync(
+    public async Task<StoredFeeRule?> TryUpsertRuleAsync(
         Guid ruleId,
         ServiceKey service,
         FeeRuleDefinition definition,
         bool isActive,
+        long? expectedPreviousVersion,
         long nextVersion,
         ITransactionContext transaction,
         CancellationToken cancellationToken)
     {
         var json = JsonSerializer.Serialize(definition);
-        await using var cmd = commands.CreateCommand("""
-            INSERT INTO fees.fee_rules (rule_id, biller_id, service_id, rule_json, is_active, version, revision, updated_at)
-            VALUES (@id, @biller, @service, @json, @active, @version, nextval('fees.pricing_revision_seq'), @now)
-            ON CONFLICT (rule_id) DO UPDATE
-            SET biller_id = EXCLUDED.biller_id,
-                service_id = EXCLUDED.service_id,
-                rule_json = EXCLUDED.rule_json,
-                is_active = EXCLUDED.is_active,
-                version = EXCLUDED.version,
-                revision = nextval('fees.pricing_revision_seq'),
-                updated_at = EXCLUDED.updated_at
-            RETURNING rule_id, biller_id, service_id, rule_json::text, is_active, version, revision;
-            """, transaction);
+        var sql = expectedPreviousVersion is null
+            ? """
+              INSERT INTO fees.fee_rules (rule_id, biller_id, service_id, rule_json, is_active, version, revision, updated_at)
+              VALUES (@id, @biller, @service, @json, @active, @version, nextval('fees.pricing_revision_seq'), @now)
+              ON CONFLICT (rule_id) DO NOTHING
+              RETURNING rule_id, biller_id, service_id, rule_json::text, is_active, version, revision;
+              """
+            : """
+              UPDATE fees.fee_rules
+              SET biller_id = @biller,
+                  service_id = @service,
+                  rule_json = @json,
+                  is_active = @active,
+                  version = @version,
+                  revision = nextval('fees.pricing_revision_seq'),
+                  updated_at = @now
+              WHERE rule_id = @id AND version = @prev_version
+              RETURNING rule_id, biller_id, service_id, rule_json::text, is_active, version, revision;
+              """;
+
+        await using var cmd = commands.CreateCommand(sql, transaction);
         cmd.Parameters.AddWithValue("id", ruleId);
         cmd.Parameters.AddWithValue("biller", service.BillerId);
         cmd.Parameters.AddWithValue("service", service.ServiceId);
@@ -119,42 +130,57 @@ internal sealed class PostgresFeesRepository(PostgresCommandFactory commands, IC
         cmd.Parameters.AddWithValue("active", isActive);
         cmd.Parameters.AddWithValue("version", nextVersion);
         cmd.Parameters.AddWithValue("now", clock.UtcNow.ToUniversalTime());
+        if (expectedPreviousVersion is not null)
+        {
+            cmd.Parameters.AddWithValue("prev_version", expectedPreviousVersion.Value);
+        }
 
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
-        await reader.ReadAsync(cancellationToken);
-        return ReadRule(reader);
+        return await reader.ReadAsync(cancellationToken) ? ReadRule(reader) : null;
     }
 
-    public async Task<StoredPromotion> UpsertPromotionAsync(
+    public async Task<StoredPromotion?> TryUpsertPromotionAsync(
         Guid promotionId,
         Guid billerId,
         DateOnly startsOn,
         DateOnly endsOnInclusive,
+        long? expectedPreviousVersion,
         long nextVersion,
         ITransactionContext transaction,
         CancellationToken cancellationToken)
     {
-        await using var cmd = commands.CreateCommand("""
-            INSERT INTO fees.promotions (biller_id, promotion_id, starts_on, ends_on_inclusive, version, revision, updated_at)
-            VALUES (@biller, @id, @starts, @ends, @version, nextval('fees.pricing_revision_seq'), @now)
-            ON CONFLICT (biller_id) DO UPDATE
-            SET starts_on = EXCLUDED.starts_on,
-                ends_on_inclusive = EXCLUDED.ends_on_inclusive,
-                version = EXCLUDED.version,
-                revision = nextval('fees.pricing_revision_seq'),
-                updated_at = EXCLUDED.updated_at
-            RETURNING promotion_id, biller_id, starts_on, ends_on_inclusive, version, revision;
-            """, transaction);
+        var sql = expectedPreviousVersion is null
+            ? """
+              INSERT INTO fees.promotions (biller_id, promotion_id, starts_on, ends_on_inclusive, version, revision, updated_at)
+              VALUES (@biller, @id, @starts, @ends, @version, nextval('fees.pricing_revision_seq'), @now)
+              ON CONFLICT (biller_id) DO NOTHING
+              RETURNING promotion_id, biller_id, starts_on, ends_on_inclusive, version, revision;
+              """
+            : """
+              UPDATE fees.promotions
+              SET starts_on = @starts,
+                  ends_on_inclusive = @ends,
+                  version = @version,
+                  revision = nextval('fees.pricing_revision_seq'),
+                  updated_at = @now
+              WHERE biller_id = @biller AND version = @prev_version
+              RETURNING promotion_id, biller_id, starts_on, ends_on_inclusive, version, revision;
+              """;
+
+        await using var cmd = commands.CreateCommand(sql, transaction);
         cmd.Parameters.AddWithValue("biller", billerId);
         cmd.Parameters.AddWithValue("id", promotionId);
         cmd.Parameters.AddWithValue("starts", startsOn);
         cmd.Parameters.AddWithValue("ends", endsOnInclusive);
         cmd.Parameters.AddWithValue("version", nextVersion);
         cmd.Parameters.AddWithValue("now", clock.UtcNow.ToUniversalTime());
+        if (expectedPreviousVersion is not null)
+        {
+            cmd.Parameters.AddWithValue("prev_version", expectedPreviousVersion.Value);
+        }
 
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
-        await reader.ReadAsync(cancellationToken);
-        return ReadPromotion(reader);
+        return await reader.ReadAsync(cancellationToken) ? ReadPromotion(reader) : null;
     }
 
     public async Task<CommissionRecord?> GetCommissionByPaymentReferenceAsync(

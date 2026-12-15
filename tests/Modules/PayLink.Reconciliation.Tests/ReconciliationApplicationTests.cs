@@ -179,6 +179,49 @@ public sealed class ReconciliationApplicationTests
         Assert.Equal(ErrorCode.InvalidTransition, repeatReview.Error);
     }
 
+    [Fact]
+    public async Task MarkReviewed_ConcurrentReviewRaceOnWrite_ReturnsInvalidTransitionWithoutAudit()
+    {
+        var clock = new TestClock(Cutoff);
+        var repo = new InMemoryReconciliationRepository();
+        var tx = new FakeTransactionCoordinator(repo);
+        var importId = Guid.NewGuid();
+        var support = new ActorContext(Guid.NewGuid(), ActorRole.Support, "corr-race");
+
+        var integration = new ContractFake<IBillerIntegrationApi>();
+        integration.Respond(i => i.GetSettlementAsync(default!, default),
+            Result<SettlementPage>.Success(new SettlementPage(
+                new SettlementImportResult(importId, BillerId, CairoDay, "chk", true, true, Cutoff, 1),
+                new Page<SettlementRow>([new SettlementRow("PAY-RACE", new Money(200m), BillerOutcome.Confirmed, Cutoff, "r1")],
+                    new PageRequest(200), null)), "corr-int"));
+        var payments = new ContractFake<IPaymentsApi>();
+        payments.Respond(p => p.ListSettlementPaymentsAsync(default!, default),
+            Result<Page<SettlementPaymentView>>.Success(new Page<SettlementPaymentView>(
+                [new SettlementPaymentView("PAY-RACE", Service, new Money(200m), PaymentStatus.Failed, Cutoff.AddHours(-1), Cutoff.AddHours(-1), Cutoff.AddHours(-1), 3)],
+                new PageRequest(200), null), "corr-pay"));
+
+        var auditCalls = 0;
+        var audit = new ContractFake<IAuditApi>();
+        audit.Handle(a => a.AppendAdministrativeAsync(default!, default!, default), inv =>
+        {
+            auditCalls++;
+            var rec = inv.Argument<AdministrativeAuditRecord>(0);
+            return Task.FromResult(Result<AuditId>.Success(new AuditId(Guid.NewGuid()), rec.CorrelationId));
+        });
+
+        var service = new ReconciliationService(repo, tx, clock, integration.Api, payments.Api, audit.Api);
+        var run = await service.RunComparisonAsync(new RunComparisonCommand(importId, Cutoff, "corr-race"));
+        var report = await service.GetReportAsync(new GetReportQuery(support, run.Value!.RunId, new PageRequest(10)));
+        var discrepancy = Assert.Single(report.Value!.Discrepancies.Items);
+
+        repo.SimulateConcurrentReviewConflict = true;
+        var raceResult = await service.MarkReviewedAsync(new MarkReviewedCommand(
+            support, discrepancy.DiscrepancyId, "Concurrent attempt"));
+
+        Assert.Equal(ErrorCode.InvalidTransition, raceResult.Error);
+        Assert.Equal(0, auditCalls);
+    }
+
     private static EventMetadata Meta(string eventType) =>
         new(Guid.NewGuid(), eventType, 1, Cutoff, "Test", "corr-rec");
 
@@ -221,6 +264,7 @@ public sealed class ReconciliationApplicationTests
 
     private sealed class InMemoryReconciliationRepository : IReconciliationRepository
     {
+        public bool SimulateConcurrentReviewConflict { get; set; }
         private Dictionary<string, PaymentProjectionRecord> projections = new(StringComparer.Ordinal);
         private Dictionary<Guid, SettlementImportRecord> imports = [];
         private Dictionary<Guid, ReconciliationRun> runs = [];
@@ -320,13 +364,19 @@ public sealed class ReconciliationApplicationTests
             return Task.FromResult<IReadOnlyList<DiscrepancyRecord>>(items);
         }
 
-        public Task<DiscrepancyRecord?> GetDiscrepancyByIdAsync(Guid discrepancyId, ITransactionContext tx, CancellationToken ct) =>
+        public Task<DiscrepancyRecord?> GetDiscrepancyByIdAsync(Guid discrepancyId, ITransactionContext tx, CancellationToken ct, bool forUpdate = false) =>
             Task.FromResult(discrepancies.GetValueOrDefault(discrepancyId));
 
-        public Task UpdateDiscrepancyReviewAsync(DiscrepancyRecord updated, ITransactionContext tx, CancellationToken ct)
+        public Task<bool> TryMarkDiscrepancyReviewedAsync(DiscrepancyRecord updated, ITransactionContext tx, CancellationToken ct)
         {
+            if (SimulateConcurrentReviewConflict || !discrepancies.TryGetValue(updated.DiscrepancyId, out var current)
+                || current.ReviewState != DiscrepancyReviewState.PendingReview)
+            {
+                return Task.FromResult(false);
+            }
+
             discrepancies[updated.DiscrepancyId] = updated;
-            return Task.CompletedTask;
+            return Task.FromResult(true);
         }
     }
 }

@@ -40,10 +40,19 @@ internal sealed class NotificationDeliveryJobHandler(
                 return;
             }
 
-            var accountResult = await accounts.GetAccountAsync(
-                new GetAccountQuery(job.Actor, delivery.RecipientAccountId.Value),
-                transaction: null,
-                cancellationToken);
+            BuildingBlocks.Contracts.Common.Result<AccountsWallet.Contracts.DTOs.AccountSnapshot> accountResult;
+            try
+            {
+                accountResult = await accounts.GetAccountAsync(
+                    new GetAccountQuery(job.Actor, delivery.RecipientAccountId.Value),
+                    transaction: null,
+                    cancellationToken);
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                await RecordFailureAsync(delivery, ex.GetType().Name, cancellationToken);
+                return;
+            }
 
             if (!accountResult.IsSuccess || accountResult.Value is null)
             {
@@ -76,12 +85,21 @@ internal sealed class NotificationDeliveryJobHandler(
         var rendered = JsonSerializer.Deserialize<RenderedNotification>(delivery.TemplateDataJson)
             ?? new RenderedNotification(delivery.TemplateKey, "PayLink notification", delivery.Reference.Value);
 
-        var sendResult = await sender.SendAsync(
-            delivery.Channel,
-            resolvedDestination,
-            rendered.Subject,
-            rendered.Body,
-            cancellationToken);
+        NotificationSendResult sendResult;
+        try
+        {
+            sendResult = await sender.SendAsync(
+                delivery.Channel,
+                resolvedDestination,
+                rendered.Subject,
+                rendered.Body,
+                cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            await RecordFailureAsync(delivery, ex.GetType().Name, cancellationToken);
+            return;
+        }
 
         if (sendResult.Succeeded)
         {

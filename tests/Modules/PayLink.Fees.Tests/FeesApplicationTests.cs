@@ -168,6 +168,40 @@ public sealed class FeesApplicationTests
         Assert.Equal(first.Value.CommissionId, fetched.Value!.CommissionId);
     }
 
+    [Fact]
+    public async Task UpsertFeeRule_And_SetPromotion_ConcurrentVersionConflictOnWrite_RollsBackWithoutAudit()
+    {
+        var clock = new TestClock(new DateTimeOffset(2026, 12, 2, 10, 0, 0, TimeSpan.Zero));
+        var repo = new InMemoryFeesRepository();
+        var tx = new FakeTransactionCoordinator(repo);
+        var auditCalls = 0;
+        var audit = new ContractFake<IAuditApi>();
+        audit.Handle(a => a.AppendAdministrativeAsync(default!, default!, default), inv =>
+        {
+            auditCalls++;
+            var record = inv.Argument<AdministrativeAuditRecord>(0);
+            return Task.FromResult(Result<AuditId>.Success(new AuditId(Guid.NewGuid()), record.CorrelationId));
+        });
+
+        var fees = new FeesService(repo, tx, clock, new FeesOptions(), audit.Api);
+        Assert.True((await fees.UpsertFeeRuleAsync(new UpsertFeeRuleCommand(
+            AdminActor(), RuleId, Service, new FixedFeeRule(new Money(2.50m)), true, null))).IsSuccess);
+        Assert.True((await fees.SetPromotionAsync(new SetPromotionCommand(
+            AdminActor(), BillerId, new DateOnly(2026, 12, 2), new DateOnly(2026, 12, 3), null))).IsSuccess);
+
+        var callsBeforeRace = auditCalls;
+        repo.SimulateConcurrentWriteConflict = true;
+
+        var ruleRace = await fees.UpsertFeeRuleAsync(new UpsertFeeRuleCommand(
+            AdminActor(), RuleId, Service, new FixedFeeRule(new Money(4.00m)), true, 1));
+        Assert.Equal(ErrorCode.IdempotencyConflict, ruleRace.Error);
+
+        var promoRace = await fees.SetPromotionAsync(new SetPromotionCommand(
+            AdminActor(), BillerId, new DateOnly(2026, 12, 4), new DateOnly(2026, 12, 5), 1));
+        Assert.Equal(ErrorCode.IdempotencyConflict, promoRace.Error);
+        Assert.Equal(callsBeforeRace, auditCalls);
+    }
+
     private sealed class FakeTransactionContext : ITransactionContext;
 
     private sealed class FakeTransactionCoordinator(InMemoryFeesRepository repo) : ITransactionCoordinator
@@ -192,6 +226,7 @@ public sealed class FeesApplicationTests
     private sealed class InMemoryFeesRepository : IFeesRepository
     {
         private long sequence;
+        public bool SimulateConcurrentWriteConflict { get; set; }
         private Dictionary<Guid, StoredFeeRule> rules = [];
         private Dictionary<Guid, StoredPromotion> promotions = [];
         private Dictionary<string, CommissionRecord> commissionsByRef = new(StringComparer.Ordinal);
@@ -215,10 +250,10 @@ public sealed class FeesApplicationTests
         public Task<StoredFeeRule?> GetActiveRuleByServiceAsync(ServiceKey service, ITransactionContext tx, CancellationToken ct) =>
             Task.FromResult(rules.Values.FirstOrDefault(r => r.IsActive && r.Service == service));
 
-        public Task<StoredFeeRule?> GetRuleByIdAsync(Guid ruleId, ITransactionContext tx, CancellationToken ct) =>
+        public Task<StoredFeeRule?> GetRuleByIdAsync(Guid ruleId, ITransactionContext tx, CancellationToken ct, bool forUpdate = false) =>
             Task.FromResult(rules.GetValueOrDefault(ruleId));
 
-        public Task<StoredPromotion?> GetPromotionByBillerAsync(Guid billerId, ITransactionContext tx, CancellationToken ct) =>
+        public Task<StoredPromotion?> GetPromotionByBillerAsync(Guid billerId, ITransactionContext tx, CancellationToken ct, bool forUpdate = false) =>
             Task.FromResult(promotions.GetValueOrDefault(billerId));
 
         public Task<IReadOnlyList<StoredFeeRule>> ListRulesAsync(
@@ -235,20 +270,30 @@ public sealed class FeesApplicationTests
             return Task.FromResult<IReadOnlyList<StoredFeeRule>>(items);
         }
 
-        public Task<StoredFeeRule> UpsertRuleAsync(
-            Guid ruleId, ServiceKey service, FeeRuleDefinition definition, bool isActive, long nextVersion, ITransactionContext tx, CancellationToken ct)
+        public Task<StoredFeeRule?> TryUpsertRuleAsync(
+            Guid ruleId, ServiceKey service, FeeRuleDefinition definition, bool isActive, long? expectedPreviousVersion, long nextVersion, ITransactionContext tx, CancellationToken ct)
         {
+            if (SimulateConcurrentWriteConflict)
+            {
+                return Task.FromResult<StoredFeeRule?>(null);
+            }
+
             var stored = new StoredFeeRule(ruleId, service, definition, isActive, nextVersion, ++sequence);
             rules[ruleId] = stored;
-            return Task.FromResult(stored);
+            return Task.FromResult<StoredFeeRule?>(stored);
         }
 
-        public Task<StoredPromotion> UpsertPromotionAsync(
-            Guid promotionId, Guid billerId, DateOnly startsOn, DateOnly endsOnInclusive, long nextVersion, ITransactionContext tx, CancellationToken ct)
+        public Task<StoredPromotion?> TryUpsertPromotionAsync(
+            Guid promotionId, Guid billerId, DateOnly startsOn, DateOnly endsOnInclusive, long? expectedPreviousVersion, long nextVersion, ITransactionContext tx, CancellationToken ct)
         {
+            if (SimulateConcurrentWriteConflict)
+            {
+                return Task.FromResult<StoredPromotion?>(null);
+            }
+
             var stored = new StoredPromotion(promotionId, billerId, startsOn, endsOnInclusive, nextVersion, ++sequence);
             promotions[billerId] = stored;
-            return Task.FromResult(stored);
+            return Task.FromResult<StoredPromotion?>(stored);
         }
 
         public Task<CommissionRecord?> GetCommissionByPaymentReferenceAsync(string paymentReference, ITransactionContext tx, CancellationToken ct) =>

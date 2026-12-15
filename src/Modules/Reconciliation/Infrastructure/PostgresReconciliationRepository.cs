@@ -256,15 +256,16 @@ internal sealed class PostgresReconciliationRepository(PostgresCommandFactory co
     }
 
     public async Task<DiscrepancyRecord?> GetDiscrepancyByIdAsync(
-        Guid discrepancyId, ITransactionContext transaction, CancellationToken cancellationToken)
+        Guid discrepancyId, ITransactionContext transaction, CancellationToken cancellationToken, bool forUpdate = false)
     {
-        await using var cmd = commands.CreateCommand("""
+        var lockClause = forUpdate ? " FOR UPDATE" : string.Empty;
+        await using var cmd = commands.CreateCommand($"""
             SELECT discrepancy_id, run_id, biller_id, cairo_day, payment_reference,
                    paylink_status, paylink_principal, biller_status, biller_principal,
                    discrepancy_type, evidence_id, is_evidence_complete, review_state,
                    reviewer_account_id, review_reason, reviewed_at
             FROM reconciliation.discrepancies
-            WHERE discrepancy_id = @id;
+            WHERE discrepancy_id = @id{lockClause};
             """, transaction);
         cmd.Parameters.AddWithValue("id", discrepancyId);
 
@@ -272,7 +273,7 @@ internal sealed class PostgresReconciliationRepository(PostgresCommandFactory co
         return await reader.ReadAsync(cancellationToken) ? ReadDiscrepancy(reader) : null;
     }
 
-    public async Task UpdateDiscrepancyReviewAsync(
+    public async Task<bool> TryMarkDiscrepancyReviewedAsync(
         DiscrepancyRecord updated, ITransactionContext transaction, CancellationToken cancellationToken)
     {
         await using var cmd = commands.CreateCommand("""
@@ -281,14 +282,14 @@ internal sealed class PostgresReconciliationRepository(PostgresCommandFactory co
                 reviewer_account_id = @reviewer,
                 review_reason = @reason,
                 reviewed_at = @reviewed_at
-            WHERE discrepancy_id = @id;
+            WHERE discrepancy_id = @id AND review_state = 0;
             """, transaction);
         cmd.Parameters.AddWithValue("id", updated.DiscrepancyId);
         cmd.Parameters.AddWithValue("state", (short)updated.ReviewState);
         cmd.Parameters.AddWithValue("reviewer", (object?)updated.ReviewerAccountId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("reason", (object?)updated.ReviewReason ?? DBNull.Value);
         cmd.Parameters.AddWithValue("reviewed_at", (object?)updated.ReviewedAtUtc?.ToUniversalTime() ?? DBNull.Value);
-        await cmd.ExecuteNonQueryAsync(cancellationToken);
+        return await cmd.ExecuteNonQueryAsync(cancellationToken) == 1;
     }
 
     private static ReconciliationRun ReadRun(NpgsqlDataReader reader) =>

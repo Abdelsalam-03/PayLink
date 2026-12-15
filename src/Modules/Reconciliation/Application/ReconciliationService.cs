@@ -224,7 +224,7 @@ internal sealed class ReconciliationService(
 
         return coordinator.ExecuteAsync(async (tx, ct) =>
         {
-            var existing = await repository.GetDiscrepancyByIdAsync(command.DiscrepancyId, tx, ct);
+            var existing = await repository.GetDiscrepancyByIdAsync(command.DiscrepancyId, tx, ct, forUpdate: true);
             if (existing is null)
             {
                 return TransactionDecision<Result<ReviewResult>>.Rollback(
@@ -246,7 +246,11 @@ internal sealed class ReconciliationService(
                 ReviewedAtUtc = reviewedAt
             };
 
-            await repository.UpdateDiscrepancyReviewAsync(updated, tx, ct);
+            if (!await repository.TryMarkDiscrepancyReviewedAsync(updated, tx, ct))
+            {
+                return TransactionDecision<Result<ReviewResult>>.Rollback(
+                    Result<ReviewResult>.Failure(ErrorCode.InvalidTransition, command.Actor.CorrelationId));
+            }
 
             var auditRecord = new AdministrativeAuditRecord(
                 new ActorIdentity(reviewerId, command.Actor.Role),

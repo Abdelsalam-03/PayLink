@@ -83,6 +83,46 @@ public sealed class NotificationsApplicationTests
     }
 
     [Fact]
+    public async Task HC5_SmsSenderThrowsException_RetriesThreeTimesThenMarksUndelivered()
+    {
+        var clock = new TestClock(new DateTimeOffset(2026, 12, 15, 10, 0, 0, TimeSpan.Zero));
+        var repo = new InMemoryNotificationRepository();
+        var scheduler = new InMemoryJobScheduler();
+        var tx = new FakeTransactionCoordinator();
+        var options = new NotificationOptions();
+        var payerId = Guid.NewGuid();
+
+        var sender = new StubNotificationChannelSender((channel, _, _, _, _) =>
+            channel == NotificationChannel.Sms
+                ? Task.FromException<NotificationSendResult>(new HttpRequestException("connection refused"))
+                : Task.FromResult(new NotificationSendResult(true, null, "push-ok")));
+
+        var outcomeHandler = new PaymentOutcomeNotificationHandler(repo, scheduler, options, clock);
+        var jobHandler = new NotificationDeliveryJobHandler(repo, sender, tx, clock);
+
+        var envelope = new EventEnvelope<PaymentOutcomeV1>(
+            new EventMetadata(Guid.NewGuid(), nameof(PaymentOutcomeV1), 1, clock.UtcNow, "Payments", "corr-ex"),
+            new PaymentOutcomeV1("PAY-EX", 3, ElectricityService, "ElectroCo", "Electricity",
+                PaymentTerminalOutcome.Completed, new Money(350m), new Money(2.50m), new Money(352.50m),
+                null, payerId, "protected-sms-ref", clock.UtcNow, null));
+
+        await outcomeHandler.HandleAsync(envelope, new FakeTransactionContext());
+        var smsJob = scheduler.Jobs.Single(j => repo.GetById(j.Payload.DeliveryId).Channel == NotificationChannel.Sms);
+
+        for (var attempt = 1; attempt <= 3; attempt++)
+        {
+            await Assert.ThrowsAsync<NotificationDeliveryTransientException>(() => jobHandler.HandleAsync(smsJob));
+            Assert.Equal(attempt, repo.GetById(smsJob.Payload.DeliveryId).AttemptCount);
+        }
+
+        await jobHandler.HandleAsync(smsJob);
+        var finalSms = repo.GetById(smsJob.Payload.DeliveryId);
+        Assert.Equal(DeliveryState.Undelivered, finalSms.State);
+        Assert.Equal(4, finalSms.AttemptCount);
+        Assert.Equal("HttpRequestException", finalSms.SafeFailureReason);
+    }
+
+    [Fact]
     public async Task SmsRetry_SucceedsOnSecondAttempt_AndDuplicateOutcomeCreatesNoDuplicateDeliveries()
     {
         var clock = new TestClock(new DateTimeOffset(2026, 12, 15, 10, 0, 0, TimeSpan.Zero));

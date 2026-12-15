@@ -48,8 +48,8 @@ internal interface IReconciliationRepository
         CancellationToken cancellationToken);
 
     Task<DiscrepancyRecord?> GetDiscrepancyByIdAsync(
-        Guid discrepancyId, ITransactionContext transaction, CancellationToken cancellationToken);
+        Guid discrepancyId, ITransactionContext transaction, CancellationToken cancellationToken, bool forUpdate = false);
 
-    Task UpdateDiscrepancyReviewAsync(
+    Task<bool> TryMarkDiscrepancyReviewedAsync(
         DiscrepancyRecord updated, ITransactionContext transaction, CancellationToken cancellationToken);
 }
