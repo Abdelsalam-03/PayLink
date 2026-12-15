@@ -10,6 +10,7 @@
     <ProjectReference Include="../../BuildingBlocks/PayLink.BuildingBlocks.Infrastructure/PayLink.BuildingBlocks.Infrastructure.csproj" />
     <ProjectReference Include="../AccountsWallet/PayLink.AccountsWallet.csproj" />
     <ProjectReference Include="../Payments/PayLink.Payments.csproj" />
+    <EmbeddedResource Include="Infrastructure/Migrations/001_notifications.sql" />
     <InternalsVisibleTo Include="PayLink.Notifications.Tests" />
   </ItemGroup>
 </Project>
