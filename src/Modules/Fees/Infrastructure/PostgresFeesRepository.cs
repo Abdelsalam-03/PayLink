@@ -74,11 +74,11 @@ internal sealed class PostgresFeesRepository(PostgresCommandFactory commands, IC
             ORDER BY rule_id ASC
             LIMIT @limit;
             """, transaction);
-        cmd.Parameters.AddWithValue("biller", (object?)billerId ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("service_biller", (object?)service?.BillerId ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("service_id", (object?)service?.ServiceId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("biller", NpgsqlDbType.Uuid, (object?)billerId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("service_biller", NpgsqlDbType.Uuid, (object?)service?.BillerId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("service_id", NpgsqlDbType.Uuid, (object?)service?.ServiceId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("active_only", activeOnly);
-        cmd.Parameters.AddWithValue("after", (object?)afterRuleId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("after", NpgsqlDbType.Uuid, (object?)afterRuleId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("limit", limit);
 
         var items = new List<StoredFeeRule>();

@@ -36,9 +36,10 @@ public sealed class FeesPostgresIntegrationTests
         await using var services = db.BuildProvider(audit.Api);
         await db.ApplyMigrationsAsync(services);
 
-        var fees = services.GetRequiredService<IFeesApi>();
-        var commissions = services.GetRequiredService<ICommissionsApi>();
-        var coordinator = services.GetRequiredService<ITransactionCoordinator>();
+        await using var scope = services.CreateAsyncScope();
+        var fees = scope.ServiceProvider.GetRequiredService<IFeesApi>();
+        var commissions = scope.ServiceProvider.GetRequiredService<ICommissionsApi>();
+        var coordinator = scope.ServiceProvider.GetRequiredService<ITransactionCoordinator>();
         var admin = new ActorContext(Guid.NewGuid(), ActorRole.Administrator, "pg-fees-corr");
         var billerId = Guid.NewGuid();
         var service1 = new ServiceKey(billerId, Guid.NewGuid());

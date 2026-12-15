@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Npgsql;
 using PayLink.AccountsWallet.Contracts.DTOs;
@@ -39,6 +40,21 @@ public sealed class NotificationsPostgresIntegrationTests
 
         try
         {
+            var health = services.GetRequiredService<HealthCheckService>();
+            var readyDeadline = DateTimeOffset.UtcNow.AddSeconds(15);
+            while (DateTimeOffset.UtcNow < readyDeadline)
+            {
+                var report = await health.CheckHealthAsync(r => r.Tags.Contains("ready"));
+                if (report.Status == HealthStatus.Healthy)
+                {
+                    break;
+                }
+                await Task.Delay(50);
+            }
+
+            var readyCheck = await health.CheckHealthAsync(r => r.Tags.Contains("ready"));
+            Assert.Equal(HealthStatus.Healthy, readyCheck.Status);
+
             var coordinator = services.GetRequiredService<ITransactionCoordinator>();
             var publisher = services.GetRequiredService<IEventPublisher>();
             var serviceKey = new ServiceKey(Guid.NewGuid(), Guid.NewGuid());
@@ -54,7 +70,8 @@ public sealed class NotificationsPostgresIntegrationTests
                 return TransactionDecision<bool>.Commit(true);
             });
 
-            var notifications = services.GetRequiredService<INotificationsApi>();
+            await using var scope = services.CreateAsyncScope();
+            var notifications = scope.ServiceProvider.GetRequiredService<INotificationsApi>();
             var support = new ActorContext(Guid.NewGuid(), ActorRole.Support, "corr-pg-not");
             var query = new GetDeliveryStatusQuery(
                 support, new DeliveryReference(DeliveryReferenceKind.Payment, "PG-PAY-HC5"), new PageRequest(10));

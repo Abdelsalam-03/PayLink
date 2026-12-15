@@ -1,4 +1,5 @@
 using Npgsql;
+using NpgsqlTypes;
 using PayLink.BuildingBlocks.Contracts.Common;
 using PayLink.BuildingBlocks.Contracts.Transactions;
 using PayLink.BuildingBlocks.Infrastructure.Persistence;
@@ -51,7 +52,7 @@ internal sealed class PostgresReconciliationRepository(PostgresCommandFactory co
         cmd.Parameters.AddWithValue("checksum", import.Checksum);
         cmd.Parameters.AddWithValue("complete", import.IsComplete);
         cmd.Parameters.AddWithValue("received", import.ReceivedAtUtc.ToUniversalTime());
-        cmd.Parameters.AddWithValue("run_id", (object?)import.ComparedRunId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("run_id", NpgsqlDbType.Uuid, (object?)import.ComparedRunId ?? DBNull.Value);
         await cmd.ExecuteNonQueryAsync(cancellationToken);
     }
 
@@ -151,17 +152,17 @@ internal sealed class PostgresReconciliationRepository(PostgresCommandFactory co
             insertDiscrepancy.Parameters.AddWithValue("biller_id", d.BillerId);
             insertDiscrepancy.Parameters.AddWithValue("day", d.CairoDay);
             insertDiscrepancy.Parameters.AddWithValue("ref", d.PaymentReference);
-            insertDiscrepancy.Parameters.AddWithValue("pl_status", (object?)(d.PayLinkStatus is null ? null : (short)d.PayLinkStatus.Value) ?? DBNull.Value);
-            insertDiscrepancy.Parameters.AddWithValue("pl_principal", (object?)d.PayLinkPrincipal?.Amount ?? DBNull.Value);
-            insertDiscrepancy.Parameters.AddWithValue("b_status", (object?)(d.BillerStatus is null ? null : (short)d.BillerStatus.Value) ?? DBNull.Value);
-            insertDiscrepancy.Parameters.AddWithValue("b_principal", (object?)d.BillerPrincipal?.Amount ?? DBNull.Value);
+            insertDiscrepancy.Parameters.AddWithValue("pl_status", NpgsqlDbType.Smallint, (object?)(d.PayLinkStatus is null ? null : (short)d.PayLinkStatus.Value) ?? DBNull.Value);
+            insertDiscrepancy.Parameters.AddWithValue("pl_principal", NpgsqlDbType.Numeric, (object?)d.PayLinkPrincipal?.Amount ?? DBNull.Value);
+            insertDiscrepancy.Parameters.AddWithValue("b_status", NpgsqlDbType.Smallint, (object?)(d.BillerStatus is null ? null : (short)d.BillerStatus.Value) ?? DBNull.Value);
+            insertDiscrepancy.Parameters.AddWithValue("b_principal", NpgsqlDbType.Numeric, (object?)d.BillerPrincipal?.Amount ?? DBNull.Value);
             insertDiscrepancy.Parameters.AddWithValue("type", (short)d.Type);
-            insertDiscrepancy.Parameters.AddWithValue("evidence_id", (object?)d.EvidenceId ?? DBNull.Value);
+            insertDiscrepancy.Parameters.AddWithValue("evidence_id", NpgsqlDbType.Uuid, (object?)d.EvidenceId ?? DBNull.Value);
             insertDiscrepancy.Parameters.AddWithValue("complete", d.IsEvidenceComplete);
             insertDiscrepancy.Parameters.AddWithValue("review_state", (short)d.ReviewState);
-            insertDiscrepancy.Parameters.AddWithValue("reviewer", (object?)d.ReviewerAccountId ?? DBNull.Value);
-            insertDiscrepancy.Parameters.AddWithValue("reason", (object?)d.ReviewReason ?? DBNull.Value);
-            insertDiscrepancy.Parameters.AddWithValue("reviewed_at", (object?)d.ReviewedAtUtc?.ToUniversalTime() ?? DBNull.Value);
+            insertDiscrepancy.Parameters.AddWithValue("reviewer", NpgsqlDbType.Uuid, (object?)d.ReviewerAccountId ?? DBNull.Value);
+            insertDiscrepancy.Parameters.AddWithValue("reason", NpgsqlDbType.Text, (object?)d.ReviewReason ?? DBNull.Value);
+            insertDiscrepancy.Parameters.AddWithValue("reviewed_at", NpgsqlDbType.TimestampTz, (object?)d.ReviewedAtUtc?.ToUniversalTime() ?? DBNull.Value);
             await insertDiscrepancy.ExecuteNonQueryAsync(cancellationToken);
         }
 
@@ -186,21 +187,26 @@ internal sealed class PostgresReconciliationRepository(PostgresCommandFactory co
         ITransactionContext transaction,
         CancellationToken cancellationToken)
     {
-        await using var cmd = commands.CreateCommand("""
+        var cursorClause = cursor.HasValue
+            ? " AND (completed_at, run_id) < (@cursor_time, @cursor_id)"
+            : string.Empty;
+        await using var cmd = commands.CreateCommand($"""
             SELECT run_id, import_id, biller_id, cairo_day, cutoff_utc, completed_at, is_evidence_complete, discrepancy_count
             FROM reconciliation.runs
             WHERE (@day IS NULL OR cairo_day = @day)
               AND (@biller IS NULL OR biller_id = @biller)
-              AND (@complete IS NULL OR is_evidence_complete = @complete)
-              AND (@cursor_time IS NULL OR (completed_at, run_id) < (@cursor_time, @cursor_id))
+              AND (@complete IS NULL OR is_evidence_complete = @complete){cursorClause}
             ORDER BY completed_at DESC, run_id DESC
             LIMIT @limit;
             """, transaction);
-        cmd.Parameters.AddWithValue("day", (object?)cairoDay ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("biller", (object?)billerId ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("complete", (object?)isEvidenceComplete ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("cursor_time", (object?)cursor?.CompletedAtUtc.ToUniversalTime() ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("cursor_id", (object?)cursor?.RunId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("day", NpgsqlDbType.Date, (object?)cairoDay ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("biller", NpgsqlDbType.Uuid, (object?)billerId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("complete", NpgsqlDbType.Boolean, (object?)isEvidenceComplete ?? DBNull.Value);
+        if (cursor.HasValue)
+        {
+            cmd.Parameters.AddWithValue("cursor_time", cursor.Value.CompletedAtUtc.ToUniversalTime());
+            cmd.Parameters.AddWithValue("cursor_id", cursor.Value.RunId);
+        }
         cmd.Parameters.AddWithValue("limit", limit);
 
         var list = new List<ReconciliationRun>();
@@ -238,12 +244,12 @@ internal sealed class PostgresReconciliationRepository(PostgresCommandFactory co
             ORDER BY discrepancy_id ASC
             LIMIT @limit;
             """, transaction);
-        cmd.Parameters.AddWithValue("day", (object?)cairoDay ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("biller", (object?)billerId ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("run_id", (object?)runId ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("review_state", (object?)(reviewState is null ? null : (short)reviewState.Value) ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("ref", string.IsNullOrWhiteSpace(paymentReference) ? DBNull.Value : paymentReference);
-        cmd.Parameters.AddWithValue("after", (object?)afterDiscrepancyId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("day", NpgsqlDbType.Date, (object?)cairoDay ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("biller", NpgsqlDbType.Uuid, (object?)billerId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("run_id", NpgsqlDbType.Uuid, (object?)runId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("review_state", NpgsqlDbType.Smallint, (object?)(reviewState is null ? null : (short)reviewState.Value) ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("ref", NpgsqlDbType.Text, string.IsNullOrWhiteSpace(paymentReference) ? DBNull.Value : paymentReference);
+        cmd.Parameters.AddWithValue("after", NpgsqlDbType.Uuid, (object?)afterDiscrepancyId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("limit", limit);
 
         var list = new List<DiscrepancyRecord>();
@@ -286,9 +292,9 @@ internal sealed class PostgresReconciliationRepository(PostgresCommandFactory co
             """, transaction);
         cmd.Parameters.AddWithValue("id", updated.DiscrepancyId);
         cmd.Parameters.AddWithValue("state", (short)updated.ReviewState);
-        cmd.Parameters.AddWithValue("reviewer", (object?)updated.ReviewerAccountId ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("reason", (object?)updated.ReviewReason ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("reviewed_at", (object?)updated.ReviewedAtUtc?.ToUniversalTime() ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("reviewer", NpgsqlDbType.Uuid, (object?)updated.ReviewerAccountId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("reason", NpgsqlDbType.Text, (object?)updated.ReviewReason ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("reviewed_at", NpgsqlDbType.TimestampTz, (object?)updated.ReviewedAtUtc?.ToUniversalTime() ?? DBNull.Value);
         return await cmd.ExecuteNonQueryAsync(cancellationToken) == 1;
     }
 

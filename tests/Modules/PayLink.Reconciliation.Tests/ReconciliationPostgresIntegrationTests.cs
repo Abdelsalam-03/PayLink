@@ -87,8 +87,9 @@ public sealed class ReconciliationPostgresIntegrationTests
             return TransactionDecision<bool>.Commit(true);
         });
 
-        var comparison = services.GetRequiredService<IReconciliationComparison>();
-        var api = services.GetRequiredService<IReconciliationApi>();
+        await using var scope = services.CreateAsyncScope();
+        var comparison = scope.ServiceProvider.GetRequiredService<IReconciliationComparison>();
+        var api = scope.ServiceProvider.GetRequiredService<IReconciliationApi>();
         var support = new ActorContext(Guid.NewGuid(), ActorRole.Support, "corr-pg-rec");
 
         var run1 = await comparison.RunComparisonAsync(new RunComparisonCommand(import1, cutoff, "corr-pg-rec"));

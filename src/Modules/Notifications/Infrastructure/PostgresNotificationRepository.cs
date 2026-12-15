@@ -33,18 +33,18 @@ internal sealed class PostgresNotificationRepository(PostgresCommandFactory comm
         cmd.Parameters.AddWithValue("id", delivery.DeliveryId);
         cmd.Parameters.AddWithValue("ref_kind", (short)delivery.Reference.Kind);
         cmd.Parameters.AddWithValue("ref_val", delivery.Reference.Value);
-        cmd.Parameters.AddWithValue("event_id", (object?)delivery.SourceEventId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("event_id", NpgsqlDbType.Uuid, (object?)delivery.SourceEventId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("channel", (short)delivery.Channel);
-        cmd.Parameters.AddWithValue("account_id", (object?)delivery.RecipientAccountId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("account_id", NpgsqlDbType.Uuid, (object?)delivery.RecipientAccountId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("dest", delivery.DestinationReference);
         cmd.Parameters.AddWithValue("tpl_key", delivery.TemplateKey);
         cmd.Parameters.AddWithValue("tpl_data", NpgsqlDbType.Jsonb, delivery.TemplateDataJson);
         cmd.Parameters.AddWithValue("state", (short)delivery.State);
         cmd.Parameters.AddWithValue("attempts", delivery.AttemptCount);
         cmd.Parameters.AddWithValue("max_attempts", delivery.MaxAttempts);
-        cmd.Parameters.AddWithValue("reason", (object?)delivery.SafeFailureReason ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("reason", NpgsqlDbType.Text, (object?)delivery.SafeFailureReason ?? DBNull.Value);
         cmd.Parameters.AddWithValue("created_at", delivery.CreatedAtUtc.ToUniversalTime());
-        cmd.Parameters.AddWithValue("last_attempt", (object?)delivery.LastAttemptAtUtc?.ToUniversalTime() ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("last_attempt", NpgsqlDbType.TimestampTz, (object?)delivery.LastAttemptAtUtc?.ToUniversalTime() ?? DBNull.Value);
 
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
         return await reader.ReadAsync(cancellationToken) ? ReadDelivery(reader) : null;
@@ -86,8 +86,8 @@ internal sealed class PostgresNotificationRepository(PostgresCommandFactory comm
         update.Parameters.AddWithValue("id", updated.DeliveryId);
         update.Parameters.AddWithValue("state", (short)updated.State);
         update.Parameters.AddWithValue("attempts", updated.AttemptCount);
-        update.Parameters.AddWithValue("reason", (object?)updated.SafeFailureReason ?? DBNull.Value);
-        update.Parameters.AddWithValue("last_attempt",
+        update.Parameters.AddWithValue("reason", NpgsqlDbType.Text, (object?)updated.SafeFailureReason ?? DBNull.Value);
+        update.Parameters.AddWithValue("last_attempt", NpgsqlDbType.TimestampTz,
             (object?)updated.LastAttemptAtUtc?.ToUniversalTime() ?? DBNull.Value);
         await update.ExecuteNonQueryAsync(cancellationToken);
 
@@ -102,8 +102,8 @@ internal sealed class PostgresNotificationRepository(PostgresCommandFactory comm
         attempt.Parameters.AddWithValue("delivery_id", updated.DeliveryId);
         attempt.Parameters.AddWithValue("attempt_number", updated.AttemptCount);
         attempt.Parameters.AddWithValue("succeeded", succeeded);
-        attempt.Parameters.AddWithValue("reason", (object?)updated.SafeFailureReason ?? DBNull.Value);
-        attempt.Parameters.AddWithValue("provider_ref", (object?)providerReference ?? DBNull.Value);
+        attempt.Parameters.AddWithValue("reason", NpgsqlDbType.Text, (object?)updated.SafeFailureReason ?? DBNull.Value);
+        attempt.Parameters.AddWithValue("provider_ref", NpgsqlDbType.Text, (object?)providerReference ?? DBNull.Value);
         attempt.Parameters.AddWithValue("attempted_at",
             (updated.LastAttemptAtUtc ?? DateTimeOffset.UtcNow).ToUniversalTime());
         await attempt.ExecuteNonQueryAsync(cancellationToken);
@@ -129,7 +129,7 @@ internal sealed class PostgresNotificationRepository(PostgresCommandFactory comm
             """, transaction);
         cmd.Parameters.AddWithValue("kind", (short)reference.Kind);
         cmd.Parameters.AddWithValue("value", reference.Value);
-        cmd.Parameters.AddWithValue("after", (object?)afterDeliveryId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("after", NpgsqlDbType.Uuid, (object?)afterDeliveryId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("limit", limit);
 
         var list = new List<NotificationDeliveryRecord>();
