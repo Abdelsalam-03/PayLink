@@ -11,6 +11,7 @@
     <ProjectReference Include="../Audit/PayLink.Audit.csproj" />
     <ProjectReference Include="../Integration/PayLink.Integration.csproj" />
     <ProjectReference Include="../Payments/PayLink.Payments.csproj" />
+    <EmbeddedResource Include="Infrastructure/Migrations/001_reconciliation.sql" />
     <InternalsVisibleTo Include="PayLink.Reconciliation.Tests" />
   </ItemGroup>
 </Project>
