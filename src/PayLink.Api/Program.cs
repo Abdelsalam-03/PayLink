@@ -1,6 +1,9 @@
 using PayLink.Api.Composition;
 using PayLink.Api.Endpoints;
 using PayLink.Api.Middleware;
+using PayLink.Fees;
+using PayLink.Notifications;
+using PayLink.Reconciliation;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddPayLink(builder.Configuration);
@@ -19,4 +22,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapPayLinkHealth();
+app.MapFeesEndpoints();
+app.MapNotificationsEndpoints();
+app.MapReconciliationEndpoints();
 app.Run();

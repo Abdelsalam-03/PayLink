@@ -12,5 +12,6 @@
     <ProjectReference Include="../Modules/Fees/PayLink.Fees.csproj" />
     <ProjectReference Include="../Modules/Notifications/PayLink.Notifications.csproj" />
     <ProjectReference Include="../Modules/Reconciliation/PayLink.Reconciliation.csproj" />
+    <InternalsVisibleTo Include="PayLink.Tests" />
   </ItemGroup>
 </Project>
