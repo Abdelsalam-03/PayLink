@@ -3,7 +3,8 @@ using PayLink.BuildingBlocks.Contracts.Common;
 
 namespace PayLink.Integration.Infrastructure;
 
-internal sealed record ElectroCoV1Configuration(ServiceKey? Service, Uri? BaseAddress, TimeSpan Timeout)
+internal sealed record ElectroCoV1Configuration(ServiceKey? Service, Uri? BaseAddress, TimeSpan Timeout,
+    int ApiVersion = 1, string? SigningKey = null)
 {
     private const int DefaultTimeoutMilliseconds = 10_000;
 
@@ -32,8 +33,17 @@ internal sealed record ElectroCoV1Configuration(ServiceKey? Service, Uri? BaseAd
             throw new InvalidOperationException($"{sectionName}:TimeoutMilliseconds must be a positive integer.");
         }
 
+        var version = 1;
+        if (section["ApiVersion"] is { } rawVersion &&
+            (!int.TryParse(rawVersion, out version) || version is not (1 or 2)))
+            throw new InvalidOperationException($"{sectionName}:ApiVersion must be 1 or 2.");
+        var signingKey = section["SigningKey"];
+        if (version == 2 && (string.IsNullOrWhiteSpace(signingKey) ||
+            System.Text.Encoding.UTF8.GetByteCount(signingKey) < 16))
+            throw new InvalidOperationException($"{sectionName}:SigningKey must contain at least 16 UTF-8 bytes for v2.");
+
         var address = new Uri(baseUrl.AbsoluteUri.TrimEnd('/') + "/");
         return new ElectroCoV1Configuration(new ServiceKey(billerId, serviceId), address,
-            TimeSpan.FromMilliseconds(milliseconds));
+            TimeSpan.FromMilliseconds(milliseconds), version, version == 2 ? signingKey : null);
     }
 }

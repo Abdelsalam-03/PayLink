@@ -78,6 +78,20 @@ public static class ModuleRegistration
                 http.AllowAutoRedirect = false;
             }
         });
+        services.AddHttpClient<ElectroCoV2Adapter>((provider, client) =>
+        {
+            var configuration = provider.GetRequiredService<ElectroCoV1Configuration>();
+            client.BaseAddress = configuration.BaseAddress;
+            client.Timeout = provider.GetRequiredService<BillerIsolationRegistry>().Electro.Settings.OverallTimeout;
+        }).AddHttpMessageHandler(provider => new BillerIsolationHandler(
+            provider.GetRequiredService<BillerIsolationRegistry>().Electro))
+        .ConfigurePrimaryHttpMessageHandler((handler, _) =>
+        {
+            if (handler is SocketsHttpHandler sockets)
+                sockets.AllowAutoRedirect = false;
+            else if (handler is HttpClientHandler http)
+                http.AllowAutoRedirect = false;
+        });
         services.AddHttpClient<AquaCoAdapter>((provider, client) =>
         {
             var configuration = provider.GetRequiredService<AquaCoConfiguration>();

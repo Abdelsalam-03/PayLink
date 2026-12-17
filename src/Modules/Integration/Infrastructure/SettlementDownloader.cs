@@ -36,6 +36,8 @@ internal sealed class SettlementDownloader(HttpClient client, IConfiguration con
             new Uri(address, $"v1/settlements/{command.CairoDay:yyyy-MM-dd}"));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        if (name == "electroco" && electro.ApiVersion == 2)
+            await ElectroCoV2Signer.SignAsync(request, electro.SigningKey!, clock.UtcNow, cancellationToken);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(10));
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);

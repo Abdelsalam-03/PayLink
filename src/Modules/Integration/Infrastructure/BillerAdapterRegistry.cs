@@ -22,13 +22,15 @@ internal sealed class BillerAdapterRegistry
     private readonly Dictionary<ServiceKey, RegisteredBillerAdapter> byService = new();
     private readonly Dictionary<Guid, RegisteredBillerAdapter> byBiller = new();
 
-    public BillerAdapterRegistry(ElectroCoV1Configuration electroConfiguration, ElectroCoV1Adapter electro,
+    public BillerAdapterRegistry(ElectroCoV1Configuration electroConfiguration, ElectroCoV1Adapter electroV1,
+        ElectroCoV2Adapter electroV2,
         AquaCoConfiguration aquaConfiguration, AquaCoAdapter aqua,
         TopUpNetConfiguration topupConfiguration, TopUpNetAdapter topup,
         TestCoConfiguration testCoConfiguration, TestCoAdapter testCo,
         BillerIsolationRegistry isolation)
     {
-        Add(electroConfiguration.Service, electro, isolation.Electro, BillerCallbackMode.None, null);
+        Add(electroConfiguration.Service, electroConfiguration.ApiVersion == 2 ? electroV2 : electroV1,
+            isolation.Electro, BillerCallbackMode.None, null);
         Add(aquaConfiguration.Service, aqua, isolation.Aqua, BillerCallbackMode.None, null);
         Add(topupConfiguration.Service, topup, isolation.TopUp, BillerCallbackMode.Asynchronous,
             topupConfiguration.ConfirmationDeadline);
