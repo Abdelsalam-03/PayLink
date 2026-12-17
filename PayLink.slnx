@@ -28,6 +28,7 @@
     <Project Path="tests/PayLink.Testing/PayLink.Testing.csproj" />
     <Project Path="tests/PayLink.Architecture.Tests/PayLink.Architecture.Tests.csproj" />
     <Project Path="tests/PayLink.Integration.Tests/PayLink.Integration.Tests.csproj" />
+    <Project Path="tests/Performance/PayLink.NfrHarness/PayLink.NfrHarness.csproj" />
   </Folder>
   <Folder Name="/tests/Modules/">
     <Project Path="tests/Modules/PayLink.AccountsWallet.Tests/PayLink.AccountsWallet.Tests.csproj" />
