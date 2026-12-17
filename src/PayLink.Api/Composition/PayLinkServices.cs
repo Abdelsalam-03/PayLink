@@ -38,9 +38,9 @@ internal static class PayLinkServices
             .AddFraudModule()
             .AddIntegrationModule()
             .AddCatalogModule()
-            .AddFeesModule()
+            .AddFeesModule(configuration)
             .AddPaymentsModule()
-            .AddNotificationsModule()
+            .AddNotificationsModule(configuration)
             .AddReconciliationModule();
 
         services
