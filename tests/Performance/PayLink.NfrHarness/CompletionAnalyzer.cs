@@ -177,9 +177,12 @@ internal static class CompletionAnalyzer
                 start.AddSeconds(second).AddMilliseconds(500), true, true, 0,
                 start.AddSeconds(70)))).ToList();
         records.Add(records[0]);
-        records.Add(records[0] with { PaymentReference = "PL-OUTSIDE",
+        records.Add(records[0] with
+        {
+            PaymentReference = "PL-OUTSIDE",
             IdempotencyKey = "sample-run-outside",
-            CompletedAtUtc = start.AddSeconds(60) });
+            CompletedAtUtc = start.AddSeconds(60)
+        });
         var pass = Analyze(manifest, [], records);
         if (!pass.MeetsNfr2 || pass.UniqueCompletionsInWindow != 6000 ||
             pass.DuplicateCompletionRows != 1 || pass.CompletionBuckets.Any(count => count != 100))
@@ -187,9 +190,12 @@ internal static class CompletionAnalyzer
         records.RemoveAt(3_150);
         if (Analyze(manifest, [], records).MeetsNfr2)
             throw new InvalidOperationException("A missing completion did not fail the target.");
-        records.Insert(3_150, records[0] with { PaymentReference = "PL-BAD-LEDGER",
+        records.Insert(3_150, records[0] with
+        {
+            PaymentReference = "PL-BAD-LEDGER",
             IdempotencyKey = "sample-run-bad-ledger",
-            LedgerCommitted = false });
+            LedgerCommitted = false
+        });
         if (Analyze(manifest, [], records).MeetsNfr2)
             throw new InvalidOperationException("Uncommitted financial effects were counted.");
         Console.WriteLine("SAMPLE_ONLY 60 buckets x 100 unique committed completions; " +

@@ -47,7 +47,7 @@ if (selected is null)
 var evidence = await selected.Adapter.ExecuteAsync(request, CancellationToken.None);
 ```
 
-The public `Contracts` folder and DTO/event shapes were unchanged. The implementation is **uncommitted**; final after commit ID: _pending a separately authorized commit_. The working tree diff and this document preserve the after evidence.
+The public `Contracts` folder and DTO/event shapes were unchanged. The reviewed refactoring was committed as `1292ea5` after the before commit `4e1b1c6`. The commit diff and this document preserve the after evidence.
 
 ### Verification
 

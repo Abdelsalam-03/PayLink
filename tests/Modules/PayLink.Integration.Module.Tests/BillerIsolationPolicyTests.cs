@@ -100,13 +100,14 @@ public sealed class BillerIsolationPolicyTests
     public async Task Execution_timeout_is_per_biller_and_does_not_trigger_an_automatic_resend()
     {
         var executionSends = 0;
+        var providerReply = new TaskCompletionSource<HttpResponseMessage>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
         var slow = Policy(readMaxAttempts: 3);
         var healthy = Policy();
         using var slowClient = Client(slow, async (_, cancellationToken) =>
         {
             Interlocked.Increment(ref executionSends);
-            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
-            return new HttpResponseMessage(HttpStatusCode.OK);
+            return await providerReply.Task.WaitAsync(cancellationToken);
         });
         using var goodClient = Client(healthy, (_, _) =>
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)));
