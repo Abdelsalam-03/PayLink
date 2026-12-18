@@ -5,8 +5,22 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+<<<<<<< HEAD
+    <PackageReference Include="Npgsql" Version="10.0.4" />
+    <ProjectReference Include="../../BuildingBlocks/PayLink.BuildingBlocks.Contracts/PayLink.BuildingBlocks.Contracts.csproj" />
+    <ProjectReference Include="../../BuildingBlocks/PayLink.BuildingBlocks.Infrastructure/PayLink.BuildingBlocks.Infrastructure.csproj" />
+    <ProjectReference Include="../AccountsWallet/PayLink.AccountsWallet.csproj" />
+    <ProjectReference Include="../Audit/PayLink.Audit.csproj" />
+    <ProjectReference Include="../Catalog/PayLink.Catalog.csproj" />
+    <ProjectReference Include="../Fees/PayLink.Fees.csproj" />
+    <ProjectReference Include="../Fraud/PayLink.Fraud.csproj" />
+    <ProjectReference Include="../Integration/PayLink.Integration.csproj" />
+    <EmbeddedResource Include="Infrastructure/Migrations/001_payments.sql" />
+    <InternalsVisibleTo Include="PayLink.Payments.Tests" />
+=======
     <ProjectReference Include="../../BuildingBlocks/PayLink.BuildingBlocks.Contracts/PayLink.BuildingBlocks.Contracts.csproj" />
     <ProjectReference Include="../AccountsWallet/PayLink.AccountsWallet.csproj" />
     <ProjectReference Include="../Integration/PayLink.Integration.csproj" />
+>>>>>>> bd776b9b88f1707ab0c0f7a60e44c90021c4057c
   </ItemGroup>
 </Project>
