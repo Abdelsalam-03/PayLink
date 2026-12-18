@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PayLink.Testing" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../BuildingBlocks/PayLink.BuildingBlocks.Contracts/PayLink.BuildingBlocks.Contracts.csproj" />
+  </ItemGroup>
+</Project>

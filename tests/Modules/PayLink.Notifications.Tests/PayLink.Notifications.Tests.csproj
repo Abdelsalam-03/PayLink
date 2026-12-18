@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Modules/Notifications/PayLink.Notifications.csproj" />
+  </ItemGroup>
+</Project>

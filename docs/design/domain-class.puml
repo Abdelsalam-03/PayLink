@@ -1,0 +1,173 @@
+@startuml
+title PayLink — Domain Class Diagram (FR-15 to FR-21)
+hide circle
+skinparam classAttributeIconSize 0
+
+enum VerificationLevel {
+  Basic
+  Verified
+}
+
+enum PaymentStatus {
+  Initiated
+  FundsHeld
+  SentToBiller
+  Completed
+  Rejected
+  Failed
+  Unknown
+  Refunded
+}
+
+enum BillerProtocol {
+  REST_JSON
+  SOAP_XML_HTTP
+  ASYNC_REST_JSON
+  DAILY_BATCH_CSV
+}
+
+enum BlockType {
+  AutomaticVelocity
+  Support
+}
+
+class Account {
+  id: UUID
+  verificationLevel: VerificationLevel
+  isActive: boolean
+}
+
+class Wallet {
+  availableBalance: Decimal
+  heldBalance: Decimal
+}
+
+class LedgerEntry {
+  amount: Decimal
+  reason: String
+  createdAt: Instant
+}
+
+class Biller {
+  name: String
+  serviceType: String
+  protocol: BillerProtocol
+  isActive: boolean
+}
+
+class Payment {
+  reference: String
+  idempotencyKey: String
+  amount: Decimal
+  fee: Decimal
+  status: PaymentStatus
+  createdAt: Instant
+}
+
+class PaymentEvent {
+  eventType: String
+  reason: String
+  occurredAt: Instant
+  actorId: UUID
+}
+
+class FeeRule {
+  serviceType: String
+  fixedAmount: Decimal
+  percentage: Decimal
+  minimumAmount: Decimal
+  tierLimit: Decimal
+  tierAboveLimitAmount: Decimal
+}
+
+class LimitPolicy {
+  verificationLevel: VerificationLevel
+  minimumSingleAmount: Decimal
+  maximumSingleAmount: Decimal
+  dailyLimit: Decimal
+}
+
+class VelocityAttempt {
+  attemptedAt: Instant
+  counted: boolean
+}
+
+class Promotion {
+  startsAt: Instant
+  endsAt: Instant
+  feeAmount: Decimal
+}
+
+class AccountBlock {
+  type: BlockType
+  startsAt: Instant
+  endsAt: Instant
+  reason: String
+}
+
+class AgentCommission {
+  feeBase: Decimal
+  rate: Decimal
+  amount: Decimal
+  creditedAt: Instant
+}
+
+class AuditEntry {
+  actorId: UUID
+  action: String
+  reason: String
+  occurredAt: Instant
+}
+
+interface BillerAdapter {
+  inquire(input)
+  sendPayment(payment)
+  normalizeResponse(response)
+}
+
+class ElectroCoAdapter
+class AquaCoAdapter
+class TopUpNetAdapter
+
+class FeeCalculator {
+  calculate(amount, serviceType, biller, promotion, at): Decimal
+}
+
+class FraudCheckChain {
+  check(account, payment): CheckResult
+}
+
+class LimitRule {
+  check(account, amount): CheckResult
+}
+
+class VelocityRule {
+  check(account, paymentAt): CheckResult
+}
+
+Account "1" -- "1" Wallet
+Wallet "1" *-- "0..*" LedgerEntry
+Account "1" -- "0..*" Payment : customer
+Account "0..1" -- "0..*" Payment : agent
+Account "1" -- "0..*" AccountBlock
+Account "1" -- "0..*" VelocityAttempt
+Biller "1" -- "0..*" Payment
+Biller "1" -- "0..*" FeeRule
+Payment "1" *-- "1..*" PaymentEvent
+Payment "1" -- "0..1" AgentCommission
+Payment "1" -- "0..*" AuditEntry
+Payment "1" -- "1" Wallet : holds from
+Biller "1" -- "0..*" Promotion
+FeeRule "1" -- "1" FeeCalculator
+Promotion "1" -- "1" FeeCalculator
+FraudCheckChain o-- LimitRule
+FraudCheckChain o-- VelocityRule
+LimitRule ..> LimitPolicy
+VelocityRule ..> VelocityAttempt
+BillerAdapter <|.. ElectroCoAdapter
+BillerAdapter <|.. AquaCoAdapter
+BillerAdapter <|.. TopUpNetAdapter
+Payment ..> BillerAdapter
+Payment ..> FeeCalculator
+Payment ..> FraudCheckChain
+@enduml

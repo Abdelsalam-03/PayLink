@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -7,11 +8,15 @@ using PayLink.Payments.Application;
 using PayLink.Payments.Contracts.Interfaces;
 using PayLink.Payments.Infrastructure;
 using PayLink.Payments.Presentation;
+=======
+using Microsoft.Extensions.DependencyInjection;
+>>>>>>> bd776b9b88f1707ab0c0f7a60e44c90021c4057c
 
 namespace PayLink.Payments;
 
 public static class ModuleRegistration
 {
+<<<<<<< HEAD
     public static IServiceCollection AddPaymentsModule(this IServiceCollection services)
     {
         services.AddLogging();
@@ -37,4 +42,7 @@ public static class ModuleRegistration
 
     public static IEndpointRouteBuilder MapPaymentsEndpoints(this IEndpointRouteBuilder endpoints) =>
         PaymentsEndpoints.Map(endpoints);
+=======
+    public static IServiceCollection AddPaymentsModule(this IServiceCollection services) => services;
+>>>>>>> bd776b9b88f1707ab0c0f7a60e44c90021c4057c
 }

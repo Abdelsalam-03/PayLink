@@ -1,0 +1,47 @@
+@startuml
+skinparam shadowing false
+title Biller Integration — mandatory logical components
+package "Biller Integration" {
+  interface "Canonical integration API" as API
+  component "Config + biller adapter selection" as Config
+  component "Durable execution claim / evidence / status jobs" as Claims
+  component "Callback authentication + normalization" as Callback
+  component "Settlement import normalization" as Settle
+  package "Independent biller isolation" {
+    component "ElectroCo logical adapter\nREST / JSON / v2 signing" as E
+    component "AquaCo logical adapter\nSOAP / XML" as A
+    component "TopUpNet logical adapter\nREST + async callback" as T
+  }
+  component "Reusable protocol/config mapping" as Mapping
+  component "Outcome outbox" as Out
+}
+rectangle "ElectroCo mock" as EM
+rectangle "AquaCo mock" as AM
+rectangle "TopUpNet mock" as TM
+API --> Claims
+API --> Config
+API --> Settle
+Claims --> Config
+Config --> E
+Config --> A
+Config --> T
+E --> Mapping
+A --> Mapping
+T --> Mapping
+E --> EM : Per-biller bulkhead/circuit
+A --> AM : Per-biller bulkhead/circuit
+T --> TM : Per-biller bulkhead/circuit
+TM --> Callback : Signed callback
+Callback --> Claims : Durable normalized evidence
+Claims --> Out : Outcome event
+Settle --> Out : Settlement ready
+note right of E
+  ElectroCo v2 changes only this integration
+  and its config: field names, EGP/piasters,
+  signing. Canonical DTOs unchanged.
+end note
+note bottom of Claims
+  Claim execution once before I/O.
+  Retry status queries only after ambiguity.
+end note
+@enduml

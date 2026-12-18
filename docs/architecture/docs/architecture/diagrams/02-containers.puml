@@ -1,0 +1,22 @@
+@startuml
+skinparam shadowing false
+title PayLink — C4 Level 2 / Evolved containers
+left to right direction
+actor "Customer / Agent / Staff" as User
+rectangle "Simple web or CLI client\n<<Container>>" as Client
+rectangle "PayLink system" {
+  rectangle "ASP.NET Core Web API + hosted workers\n<<Container: .NET 10>>\nAll business modules in one process" as Host
+  database "PostgreSQL 17\n<<Container>>\nModule-owned schemas, journal, jobs, outbox/inbox" as DB
+  queue "RabbitMQ\n<<Container>>\nNotification and reconciliation messages" as MQ
+}
+rectangle "Mock billers\nElectroCo / AquaCo / TopUpNet" as Billers
+rectangle "Notification provider mocks" as Providers
+User --> Client
+Client --> Host : REST / JSON
+Host --> DB : Shared atomic transactions / queries
+Host --> MQ : Publish committed events
+MQ --> Host : Consume + acknowledge after commit
+Host --> Billers : Async external requests
+Billers --> Host : Callback / settlement
+Host --> Providers : Async delivery
+@enduml

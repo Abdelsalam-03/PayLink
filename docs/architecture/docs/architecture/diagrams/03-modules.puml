@@ -1,0 +1,44 @@
+@startuml
+skinparam shadowing false
+title PayLink — Module decomposition / direct dependencies
+left to right direction
+package "Layered Modular Monolith" {
+  component "Accounts & Wallet\nIdentity + Ledger" as AW
+  component "Biller Catalog" as CAT
+  component "Payment Processing" as PAY
+  component "Biller Integration" as INT
+  component "Fees & Commissions" as FEE
+  component "Fraud Checks" as RISK
+  component "Notifications" as NOTI
+  component "Reconciliation" as REC
+  component "Audit" as AUD
+  component "Shared technical contracts\nTransaction / Event / Job / Clock" as SHARED
+}
+PAY --> AW : Account, hold, capture, release
+PAY --> CAT : Service and input schema
+PAY --> INT : Inquiry, dispatch, evidence
+PAY --> FEE : Quote, commission
+PAY --> RISK : Eligibility and limit reservation
+CAT --> INT : Capability lookup
+RISK --> AW : Account snapshot
+REC --> INT : Settlement import / read
+REC --> PAY : Authoritative cutoff query
+AW --> AUD : Financial and admin audit
+PAY --> AUD : Lifecycle audit
+CAT --> AUD : Admin audit
+FEE --> AUD : Admin audit
+RISK --> AUD : Block/rule audit
+INT --> AUD : Callback/security audit
+REC --> AUD : Review audit
+NOTI ..> AW : Verification/contact contract if needed
+NOTI ..> PAY : Consumes public event schema
+REC ..> PAY : Consumes public event schema
+PAY ..> INT : Consumes normalized outcome schema
+PAY ..> SHARED
+note bottom of SHARED
+  All modules may depend on technical abstractions.
+  Dashed arrows are contract/schema dependencies,
+  not calls into private implementations.
+  Host wires publishers and subscribers.
+end note
+@enduml

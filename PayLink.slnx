@@ -1,0 +1,37 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PayLink.Api/PayLink.Api.csproj" />
+  </Folder>
+  <Folder Name="/src/BuildingBlocks/">
+    <Project Path="src/BuildingBlocks/PayLink.BuildingBlocks.Contracts/PayLink.BuildingBlocks.Contracts.csproj" />
+    <Project Path="src/BuildingBlocks/PayLink.BuildingBlocks.Infrastructure/PayLink.BuildingBlocks.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/">
+    <Project Path="src/Modules/AccountsWallet/PayLink.AccountsWallet.csproj" />
+    <Project Path="src/Modules/Audit/PayLink.Audit.csproj" />
+    <Project Path="src/Modules/Payments/PayLink.Payments.csproj" />
+    <Project Path="src/Modules/Fraud/PayLink.Fraud.csproj" />
+    <Project Path="src/Modules/Catalog/PayLink.Catalog.csproj" />
+    <Project Path="src/Modules/Integration/PayLink.Integration.csproj" />
+    <Project Path="src/Modules/Fees/PayLink.Fees.csproj" />
+    <Project Path="src/Modules/Notifications/PayLink.Notifications.csproj" />
+    <Project Path="src/Modules/Reconciliation/PayLink.Reconciliation.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PayLink.Tests/PayLink.Tests.csproj" />
+    <Project Path="tests/PayLink.Testing/PayLink.Testing.csproj" />
+    <Project Path="tests/PayLink.Architecture.Tests/PayLink.Architecture.Tests.csproj" />
+    <Project Path="tests/PayLink.Integration.Tests/PayLink.Integration.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Modules/">
+    <Project Path="tests/Modules/PayLink.AccountsWallet.Tests/PayLink.AccountsWallet.Tests.csproj" />
+    <Project Path="tests/Modules/PayLink.Audit.Tests/PayLink.Audit.Tests.csproj" />
+    <Project Path="tests/Modules/PayLink.Payments.Tests/PayLink.Payments.Tests.csproj" />
+    <Project Path="tests/Modules/PayLink.Fraud.Tests/PayLink.Fraud.Tests.csproj" />
+    <Project Path="tests/Modules/PayLink.Catalog.Tests/PayLink.Catalog.Tests.csproj" />
+    <Project Path="tests/Modules/PayLink.Integration.Module.Tests/PayLink.Integration.Module.Tests.csproj" />
+    <Project Path="tests/Modules/PayLink.Fees.Tests/PayLink.Fees.Tests.csproj" />
+    <Project Path="tests/Modules/PayLink.Notifications.Tests/PayLink.Notifications.Tests.csproj" />
+    <Project Path="tests/Modules/PayLink.Reconciliation.Tests/PayLink.Reconciliation.Tests.csproj" />
+  </Folder>
+</Solution>

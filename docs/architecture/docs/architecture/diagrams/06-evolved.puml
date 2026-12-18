@@ -1,0 +1,33 @@
+@startuml
+skinparam shadowing false
+title PayLink — Evolved event-driven modular monolith
+rectangle "ASP.NET Core host (still one deployment)" {
+  component "Core modules\nPAY / AW / CAT / INT / FEE / RISK / AUD" as Core
+  component "Internal outcome dispatcher\nINT -> PAY" as Internal
+  component "Outbox relay / broker adapter" as Relay
+  component "Notification consumer + worker" as Noti
+  component "Reconciliation consumer + worker" as Rec
+  component "Nightly scheduler" as Sched
+}
+database "PostgreSQL\nFinancial schemas, outbox, inbox, jobs" as DB
+queue "RabbitMQ\nDurable queues for NOT and REC" as MQ
+rectangle "Notification providers" as Providers
+rectangle "Mock billers" as Billers
+Core --> DB : T1 / T3 / T4 + outbox
+Core --> Internal : Committed evidence
+Internal --> Core : Apply outcome
+Relay --> DB : Read committed outbox
+Relay --> MQ : Publish with confirmation
+Sched --> DB : Persist nightly event
+MQ --> Noti : At-least-once delivery
+MQ --> Rec : At-least-once delivery
+Noti --> DB : Inbox + local jobs
+Rec --> DB : Inbox + reports/projection
+Rec --> Core : Read-only authoritative cutoff
+Noti --> Providers : Async delivery
+Core --> Billers : External I/O outside TX
+note right of MQ
+  Broker outage must not roll back
+  a committed financial operation.
+end note
+@enduml

@@ -1,0 +1,73 @@
+
+# ==============================
+# .NET build outputs
+# ==============================
+**/bin/
+**/obj/
+**/publish/
+artifacts/
+
+# ==============================
+# Visual Studio
+# ==============================
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# ==============================
+# Visual Studio Code
+# ==============================
+.vscode/*
+!.vscode/extensions.json
+
+# ==============================
+# JetBrains Rider
+# ==============================
+.idea/
+*.sln.iml
+
+# ==============================
+# Test results and coverage
+# ==============================
+**/TestResults/
+coverage/
+coverage-report/
+*.coverage
+*.coveragexml
+coverage.cobertura.xml
+
+# ==============================
+# Local configuration and secrets
+# ==============================
+.env
+.env.*
+!.env.example
+**/appsettings.Development.local.json
+**/appsettings.Local.json
+**/secrets.json
+*.pfx
+*.p12
+
+# ==============================
+# OS-generated files
+# ==============================
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ==============================
+# Logs and temporary files
+# ==============================
+*.log
+*.tmp
+*.bak
+```
+
+A few important notes:
+
+- **Do not ignore `appsettings.json`** because it normally contains shared application configuration.
+- `appsettings.Development.json` can also be committed if it contains only safe development defaults.
+- Never commit real passwords, connection credentials, or private keys.
+- Commit `.env.example` with placeholder values if you later introduce environment variables.

@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Modules/Audit/PayLink.Audit.csproj" />
+  </ItemGroup>
+</Project>

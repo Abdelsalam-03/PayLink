@@ -5,6 +5,7 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+<<<<<<< HEAD
     <PackageReference Include="Npgsql" Version="10.0.4" />
     <ProjectReference Include="../../BuildingBlocks/PayLink.BuildingBlocks.Contracts/PayLink.BuildingBlocks.Contracts.csproj" />
     <ProjectReference Include="../../BuildingBlocks/PayLink.BuildingBlocks.Infrastructure/PayLink.BuildingBlocks.Infrastructure.csproj" />
@@ -12,5 +13,9 @@
     <ProjectReference Include="../Audit/PayLink.Audit.csproj" />
     <EmbeddedResource Include="Infrastructure/Migrations/001_fraud.sql" />
     <InternalsVisibleTo Include="PayLink.Fraud.Tests" />
+=======
+    <ProjectReference Include="../../BuildingBlocks/PayLink.BuildingBlocks.Contracts/PayLink.BuildingBlocks.Contracts.csproj" />
+    <ProjectReference Include="../AccountsWallet/PayLink.AccountsWallet.csproj" />
+>>>>>>> bd776b9b88f1707ab0c0f7a60e44c90021c4057c
   </ItemGroup>
 </Project>

@@ -1,0 +1,33 @@
+@startuml
+skinparam shadowing false
+title PayLink — reconciliation and controlled resolution
+participant "Nightly scheduler" as Scheduler
+queue "Event transport" as EVT
+participant Reconciliation as REC
+participant Integration as INT
+participant "External biller" as B
+participant Payment as PAY
+actor Support
+Scheduler ->> EVT : NightlyRunDueV1
+EVT ->> REC : Trigger durable run
+REC -> INT : Import or read settlement
+INT -> B : Acquire settlement file
+B --> INT : Settlement data
+INT --> REC : Verified normalized rows + completeness
+REC -> PAY : Read authoritative payment snapshot at cutoff
+PAY --> REC : Reference, status, amount, versions
+REC -> REC : Compare, persist discrepancy report (T8)
+Support -> REC : View discrepancy and evidence reference
+REC --> Support : Report only
+opt Unknown + authoritative evidence
+  Support -> PAY : ResolveUnknown(ref, evidence, reason)
+  PAY -> INT : Verify evidence and finality
+  INT --> PAY : Confirmed / definitive non-execution / inconclusive
+  alt Valid definitive outcome
+    PAY -> PAY : Apply T3 or T4 atomically
+  else Inconclusive / terminal contradiction
+    PAY -> PAY : No state or wallet change; audit
+  end
+  Support -> REC : Mark reviewed
+end
+@enduml

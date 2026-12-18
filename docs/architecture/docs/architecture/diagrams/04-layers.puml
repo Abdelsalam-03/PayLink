@@ -1,0 +1,37 @@
+@startuml
+skinparam shadowing false
+title PayLink — Standard module layers and allowed dependencies
+top to bottom direction
+package "Module A" {
+  component "Presentation\nREST / callback entry" as Pres
+  component "Public contracts\nCommands / Queries / DTOs / Events" as Contract
+  component "Application\nUse cases / orchestration" as App
+  component "Domain\nRules / invariants" as Dom
+  interface "Own infrastructure ports" as Port
+  component "Infrastructure\nRepositories / provider adapters" as Infra
+}
+package "Module B" {
+  component "B public contracts" as BContract
+  component "B private implementation" as BPrivate
+}
+component "Host / composition root" as Host
+database "PostgreSQL\nA-owned schema" as DB
+Pres --> App
+App ..> Contract : Implements / exposes
+App --> Dom
+App --> Port : Depends on abstraction
+Infra ..> Port : Implements
+Infra --> Dom : Maps domain
+Infra --> DB
+App --> BContract : Allowed cross-module reference
+BPrivate ..> BContract : Implements
+Host ..> Pres : Registers endpoints
+Host ..> Infra : Registers implementations
+note right of Dom
+  No dependency on controllers, DB,
+  broker, provider or another module's internals.
+end note
+note right of BPrivate
+  A cannot reference B private code or tables.
+end note
+@enduml
