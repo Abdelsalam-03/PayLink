@@ -99,6 +99,22 @@ public sealed class AuditServiceTests
     }
 
     [Fact]
+    public async Task GetAuditHistoryAsync_InvalidCursor_ReturnsInvalidInputBeforeStartingTransaction()
+    {
+        var query = new AuditHistoryQuery(
+            new ActorContext(Guid.NewGuid(), ActorRole.Administrator, "corr-invalid-cursor"),
+            new AuditTarget("Payment", "PAY-105"),
+            null,
+            new PageRequest(10, "not-a-valid-cursor"));
+
+        var result = await service.GetAuditHistoryAsync(query);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(ErrorCode.InvalidInput, result.Error);
+        Assert.Equal(0, coordinator.Calls);
+    }
+
+    [Fact]
     public async Task GetAuditHistoryAsync_AdminQueriesByPaymentReference_ReturnsDescendingResults()
     {
         var t1 = DateTimeOffset.UtcNow.AddMinutes(-5);
@@ -131,10 +147,13 @@ public sealed class AuditServiceTests
 
     private sealed class FakeTransactionCoordinator : ITransactionCoordinator
     {
+        public int Calls { get; private set; }
+
         public async Task<T> ExecuteAsync<T>(
             Func<ITransactionContext, CancellationToken, Task<TransactionDecision<T>>> work,
             CancellationToken cancellationToken = default)
         {
+            Calls++;
             var decision = await work(new FakeTransactionContext(), cancellationToken);
             return decision.Value;
         }
