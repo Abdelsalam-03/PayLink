@@ -14,6 +14,7 @@ public static class ModuleRegistration
     public static IServiceCollection AddFraudModule(this IServiceCollection services)
     {
         services.TryAddScoped<FraudRepository>();
+        services.TryAddScoped<IFraudApi, FraudService>();
 
         using var stream = typeof(ModuleRegistration).Assembly.GetManifestResourceStream(
             "PayLink.Fraud.Infrastructure.Migrations.001_fraud.sql")
