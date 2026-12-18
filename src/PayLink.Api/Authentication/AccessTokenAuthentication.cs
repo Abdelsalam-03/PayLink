@@ -26,7 +26,7 @@ internal sealed class AccessTokenAuthenticator : IAccessTokenAuthenticator, IAsy
     private readonly NpgsqlDataSource? dataSource;
     private readonly string? systemBearerToken;
 
-    internal AccessTokenAuthenticator(IConfiguration configuration)
+    public AccessTokenAuthenticator(IConfiguration configuration)
     {
         systemBearerToken = configuration["PayLink:Authentication:SystemBearerToken"];
         var connectionString = configuration.GetConnectionString("DefaultConnection");
