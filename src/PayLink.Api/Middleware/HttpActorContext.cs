@@ -14,26 +14,33 @@ internal sealed class HttpActorContext(IHttpContextAccessor accessor) : IActorCo
             var identity = context.User.Identities.FirstOrDefault(identity => identity.IsAuthenticated);
             var subject = identity?.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? identity?.FindFirst("sub")?.Value;
 
-            if (identity is null || !Guid.TryParse(subject, out var accountId))
+            if (identity is null)
             {
                 return new ActorContext(null, ActorRole.Anonymous, context.TraceIdentifier);
             }
 
             var roles = identity.FindAll(identity.RoleClaimType)
-                .Select(claim => claim.Value switch
-                {
-                    "Customer" => ActorRole.Customer,
-                    "Agent" => ActorRole.Agent,
-                    "Support" => ActorRole.Support,
-                    "Admin" or "Administrator" => ActorRole.Administrator,
-                    _ => ActorRole.Anonymous
-                })
+                .Select(claim => Enum.TryParse<ActorRole>(claim.Value, ignoreCase: false, out var role)
+                    ? role
+                    : ActorRole.Anonymous)
                 .Where(role => role != ActorRole.Anonymous)
                 .Distinct()
                 .Take(2)
                 .ToArray();
 
-            return new ActorContext(accountId, roles.Length == 1 ? roles[0] : ActorRole.Anonymous, context.TraceIdentifier);
+            if (roles.Length != 1)
+            {
+                return new ActorContext(null, ActorRole.Anonymous, context.TraceIdentifier);
+            }
+
+            if (roles[0] == ActorRole.System)
+            {
+                return new ActorContext(null, ActorRole.System, context.TraceIdentifier);
+            }
+
+            return Guid.TryParse(subject, out var accountId)
+                ? new ActorContext(accountId, roles[0], context.TraceIdentifier)
+                : new ActorContext(null, ActorRole.Anonymous, context.TraceIdentifier);
         }
     }
 }

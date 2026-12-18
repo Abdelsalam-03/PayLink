@@ -13,42 +13,76 @@ internal static class AccountsWalletEndpoints
 {
     internal static IEndpointRouteBuilder Map(IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapPost("/api/accounts/register", RegisterCustomerAsync).WithName("RegisterCustomer");
-        endpoints.MapPost("/api/accounts/verify-mobile", VerifyMobileAsync).WithName("VerifyMobile");
-        endpoints.MapPost("/api/accounts/resend-code", ResendCodeAsync).WithName("ResendCode");
-        endpoints.MapPost("/api/accounts/login", LoginAsync).WithName("Login");
-        endpoints.MapPost("/api/accounts/verification/request", RequestVerificationAsync).WithName("RequestVerification");
-        endpoints.MapPost("/api/accounts/verification/review", ReviewVerificationAsync).WithName("ReviewVerification");
-        endpoints.MapGet("/api/accounts/{accountId:guid}", GetAccountAsync).WithName("GetAccount");
+        endpoints.MapPost("/api/accounts/register", RegisterCustomerAsync)
+            .AllowAnonymous()
+            .WithName("RegisterCustomer");
+        endpoints.MapPost("/api/accounts/login", LoginAsync)
+            .AllowAnonymous()
+            .WithName("Login");
 
-        endpoints.MapGet("/api/wallets/balance", GetWalletBalanceAsync).WithName("GetWalletBalance");
-        endpoints.MapGet("/api/wallets/{walletId:guid}/history", GetWalletHistoryAsync).WithName("GetWalletHistory");
-        endpoints.MapPost("/api/wallets/top-up", TopUpCustomerAsync).WithName("TopUpCustomer");
-        endpoints.MapPost("/api/wallets/agent-funding/simulate", FundAgentSimulationAsync).WithName("FundAgentSimulation");
-        endpoints.MapGet("/api/wallets/holds/{paymentReference}", GetHoldAsync).WithName("GetHold");
-        endpoints.MapGet("/api/wallets/payment/{paymentReference}/movements", GetPaymentMovementsAsync).WithName("GetPaymentMovements");
+        var secured = endpoints.MapGroup("/api").RequireAuthorization();
+        secured.MapPost("/accounts/verify-mobile", VerifyMobileAsync).WithName("VerifyMobile");
+        secured.MapPost("/accounts/resend-code", ResendCodeAsync).WithName("ResendCode");
+        secured.MapPost("/accounts/verification/request", RequestVerificationAsync).WithName("RequestVerification");
+        secured.MapPost("/accounts/verification/review", ReviewVerificationAsync).WithName("ReviewVerification");
+        secured.MapGet("/accounts/{accountId:guid}", GetAccountAsync).WithName("GetAccount");
+
+        secured.MapGet("/wallets/balance", GetWalletBalanceAsync).WithName("GetWalletBalance");
+        secured.MapGet("/wallets/{walletId:guid}/history", GetWalletHistoryAsync).WithName("GetWalletHistory");
+        secured.MapPost("/wallets/top-up", TopUpCustomerAsync).WithName("TopUpCustomer");
+        secured.MapPost("/wallets/agent-funding/simulate", FundAgentSimulationAsync).WithName("FundAgentSimulation");
+        secured.MapGet("/wallets/holds/{paymentReference}", GetHoldAsync).WithName("GetHold");
+        secured.MapGet("/wallets/payment/{paymentReference}/movements", GetPaymentMovementsAsync).WithName("GetPaymentMovements");
         return endpoints;
     }
 
     private static Task<IResult> RegisterCustomerAsync(RegisterCustomerCommand command, IAccountsApi accounts, CancellationToken cancellationToken) =>
         ExecuteAsync(accounts.RegisterCustomerAsync(command, cancellationToken));
 
-    private static Task<IResult> VerifyMobileAsync(VerifyMobileCommand command, IAccountsApi accounts, CancellationToken cancellationToken) =>
-        ExecuteAsync(accounts.VerifyMobileAsync(command, cancellationToken));
+    private static Task<IResult> VerifyMobileAsync(
+        VerifyMobileCommand command,
+        IActorContext actorContext,
+        IAccountsApi accounts,
+        CancellationToken cancellationToken)
+    {
+        if (actorContext.Current.AccountId != command.AccountId)
+        {
+            return Task.FromResult<IResult>(Results.Forbid());
+        }
 
-    private static Task<IResult> ResendCodeAsync(ResendCodeCommand command, IAccountsApi accounts, CancellationToken cancellationToken) =>
-        ExecuteAsync(accounts.ResendCodeAsync(command, cancellationToken));
+        return ExecuteAsync(accounts.VerifyMobileAsync(command, cancellationToken));
+    }
+
+    private static Task<IResult> ResendCodeAsync(
+        ResendCodeCommand command,
+        IActorContext actorContext,
+        IAccountsApi accounts,
+        CancellationToken cancellationToken)
+    {
+        if (actorContext.Current.AccountId != command.AccountId)
+        {
+            return Task.FromResult<IResult>(Results.Forbid());
+        }
+
+        return ExecuteAsync(accounts.ResendCodeAsync(command, cancellationToken));
+    }
 
     private static Task<IResult> LoginAsync(LoginCommand command, IAccountsApi accounts, CancellationToken cancellationToken) =>
         ExecuteAsync(accounts.LoginAsync(command, cancellationToken));
 
-    private static async Task<IResult> RequestVerificationAsync(
-        RequestVerificationCommand command, IAccountsApi accounts, CancellationToken cancellationToken) =>
-        await ExecuteAsync(accounts.RequestVerificationAsync(command, cancellationToken));
+    private static Task<IResult> RequestVerificationAsync(
+        RequestVerificationCommand command,
+        IActorContext actorContext,
+        IAccountsApi accounts,
+        CancellationToken cancellationToken) =>
+        ExecuteAsync(accounts.RequestVerificationAsync(command with { Actor = actorContext.Current }, cancellationToken));
 
-    private static async Task<IResult> ReviewVerificationAsync(
-        ReviewVerificationCommand command, IAccountsApi accounts, CancellationToken cancellationToken) =>
-        await ExecuteAsync(accounts.ReviewVerificationAsync(command, cancellationToken));
+    private static Task<IResult> ReviewVerificationAsync(
+        ReviewVerificationCommand command,
+        IActorContext actorContext,
+        IAccountsApi accounts,
+        CancellationToken cancellationToken) =>
+        ExecuteAsync(accounts.ReviewVerificationAsync(command with { Actor = actorContext.Current }, cancellationToken));
 
     private static async Task<IResult> GetAccountAsync(
         Guid accountId, IActorContext actorContext, IAccountsApi accounts, CancellationToken cancellationToken)
@@ -86,11 +120,19 @@ internal static class AccountsWalletEndpoints
         return await ExecuteAsync(Task.FromResult(result));
     }
 
-    private static Task<IResult> TopUpCustomerAsync(TopUpCustomerCommand command, IWalletApi wallets, CancellationToken cancellationToken) =>
-        ExecuteAsync(wallets.TopUpCustomerAsync(command, cancellationToken));
+    private static Task<IResult> TopUpCustomerAsync(
+        TopUpCustomerCommand command,
+        IActorContext actorContext,
+        IWalletApi wallets,
+        CancellationToken cancellationToken) =>
+        ExecuteAsync(wallets.TopUpCustomerAsync(command with { Actor = actorContext.Current }, cancellationToken));
 
-    private static Task<IResult> FundAgentSimulationAsync(FundAgentSimulationCommand command, IWalletApi wallets, CancellationToken cancellationToken) =>
-        ExecuteAsync(wallets.FundAgentSimulationAsync(command, cancellationToken));
+    private static Task<IResult> FundAgentSimulationAsync(
+        FundAgentSimulationCommand command,
+        IActorContext actorContext,
+        IWalletApi wallets,
+        CancellationToken cancellationToken) =>
+        ExecuteAsync(wallets.FundAgentSimulationAsync(command with { Actor = actorContext.Current }, cancellationToken));
 
     private static async Task<IResult> GetHoldAsync(
         string paymentReference, IActorContext actorContext, IWalletApi wallets, CancellationToken cancellationToken)

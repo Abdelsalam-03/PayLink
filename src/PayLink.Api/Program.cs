@@ -24,3 +24,5 @@ app.MapPayLinkHealth();
 app.MapAuditEndpoints();
 app.MapAccountsWalletEndpoints();
 app.Run();
+
+public partial class Program { }

@@ -68,6 +68,8 @@ docker compose up --build
 
 The Compose API exposes `/health`, `/health/live` and `/health/ready` on port 8080. Readiness uses PostgreSQL. Standalone startup with no configured connection supports liveness and reports unavailable readiness. Set `ConnectionStrings__DefaultConnection` to enable PostgreSQL. Worker and migration settings bind under `PayLink__Database__`, including `ApplyMigrations`, `EnableWorkers`, `PollInterval`, `LeaseDuration`, `WorkTimeout`, `OutboxMaxAttempts` and `OutboxRetryDelay`.
 
+Protected API routes use bearer tokens issued by `/api/accounts/login`. User credentials are verified by AccountsWallet; the returned opaque token is stored as a hash and authentication checks its active, unblocked account session in PostgreSQL. Registration, login and health routes are anonymous; other routes require a valid bearer token, and endpoint/module authorization still enforces role permissions. To enable service-to-service `System` authentication, set `PayLink__Authentication__SystemBearerToken` through the deployment secret manager; there is no built-in development token. The development OpenAPI document is available at `/openapi/v1.json` and requires authentication.
+
 Set `PAYLINK_TEST_POSTGRES` to an administrative connection on a disposable PostgreSQL 17 instance with permission to create and drop databases. The harness creates a uniquely named database per test and cleans it up. CI supplies a dedicated database service. Module test projects give owners a place to add domain and use-case tests. `PayLink.Testing` contains explicit fake responses and deterministic fixtures.
 
 ## Team decisions and remaining work

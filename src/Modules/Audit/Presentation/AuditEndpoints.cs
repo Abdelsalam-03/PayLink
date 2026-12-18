@@ -14,6 +14,7 @@ internal static class AuditEndpoints
     internal static IEndpointRouteBuilder MapAuditHistory(IEndpointRouteBuilder endpoints)
     {
         endpoints.MapGet("/api/audit/history", GetAuditHistoryAsync)
+            .RequireAuthorization()
             .WithName("GetAuditHistory");
         return endpoints;
     }
