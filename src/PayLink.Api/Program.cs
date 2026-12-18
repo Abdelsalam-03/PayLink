@@ -1,10 +1,14 @@
 using PayLink.Api.Composition;
 using PayLink.Api.Endpoints;
 using PayLink.Api.Middleware;
+using PayLink.AccountsWallet;
+using PayLink.Audit;
 using PayLink.Catalog;
-using PayLink.Integration;
 using PayLink.Fees;
+using PayLink.Fraud;
+using PayLink.Integration;
 using PayLink.Notifications;
+using PayLink.Payments;
 using PayLink.Reconciliation;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -24,9 +28,15 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapPayLinkHealth();
+app.MapAuditEndpoints();
+app.MapAccountsWalletEndpoints();
+app.MapFraudEndpoints();
 app.MapCatalogModule();
 app.MapIntegrationModule();
 app.MapFeesEndpoints();
+app.MapPaymentsEndpoints();
 app.MapNotificationsEndpoints();
 app.MapReconciliationEndpoints();
 app.Run();
+
+public partial class Program { }

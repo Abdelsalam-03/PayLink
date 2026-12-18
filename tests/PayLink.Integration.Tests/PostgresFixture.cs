@@ -1,5 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using PayLink.AccountsWallet;
+using PayLink.Audit;
 using PayLink.BuildingBlocks.Contracts.Events;
 using PayLink.BuildingBlocks.Contracts.Jobs;
 using PayLink.BuildingBlocks.Contracts.Time;
@@ -22,10 +24,21 @@ internal sealed class PostgresFactAttribute : FactAttribute
     }
 }
 
-internal sealed class PostgresFixture(NpgsqlDataSource admin, string name, string connectionString) : IAsyncDisposable
+internal sealed class PostgresFixture : IAsyncDisposable
 {
+    private readonly NpgsqlDataSource admin;
+    private readonly string name;
+
+    internal PostgresFixture(NpgsqlDataSource admin, string name, string connectionString)
+    {
+        this.admin = admin;
+        this.name = name;
+        ConnectionString = connectionString;
+    }
+
     internal FakeClock Clock { get; } = new();
     internal TestProbe Probe { get; } = new();
+    internal string ConnectionString { get; }
 
     internal static async Task<PostgresFixture> CreateAsync()
     {
@@ -50,13 +63,13 @@ internal sealed class PostgresFixture(NpgsqlDataSource admin, string name, strin
         }
     }
 
-    internal ServiceProvider NewProvider()
+    internal ServiceProvider NewProvider(bool includeAuditModule = false, bool includeAccountsWalletModule = false)
     {
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<IClock>(Clock);
         services.AddSingleton(Probe);
-        services.AddPayLinkInfrastructure(connectionString, options =>
+        services.AddPayLinkInfrastructure(ConnectionString, options =>
         {
             options.EnableWorkers = false;
             options.ApplyMigrations = false;
@@ -75,6 +88,15 @@ internal sealed class PostgresFixture(NpgsqlDataSource admin, string name, strin
         services.AddPayLinkEventHandler<TestEvent, AlphaHandler>("test.event", 1, "test-alpha");
         services.AddPayLinkEventHandler<TestEvent, BetaHandler>("test.event", 1, "test-beta");
         services.AddPayLinkJobHandler<TestJob, ProbeJobHandler>("test.job", 1);
+        if (includeAuditModule)
+        {
+            services.AddAuditModule();
+        }
+        if (includeAccountsWalletModule)
+        {
+            services.AddAccountsWalletModule();
+        }
+
         return services.BuildServiceProvider(validateScopes: true);
     }
 

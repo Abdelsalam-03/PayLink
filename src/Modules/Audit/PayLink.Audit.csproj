@@ -6,5 +6,8 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../../BuildingBlocks/PayLink.BuildingBlocks.Contracts/PayLink.BuildingBlocks.Contracts.csproj" />
+    <ProjectReference Include="../../BuildingBlocks/PayLink.BuildingBlocks.Infrastructure/PayLink.BuildingBlocks.Infrastructure.csproj" />
+    <EmbeddedResource Include="Migrations/001_audit.sql" />
+    <InternalsVisibleTo Include="PayLink.Audit.Tests" />
   </ItemGroup>
 </Project>

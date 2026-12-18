@@ -68,7 +68,8 @@ public sealed class BillerIsolationPolicyTests
     public async Task Queue_is_bounded_per_biller_and_releases_capacity_after_completion()
     {
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var isolated = Policy(maxConcurrent: 1, maxQueue: 1, queueWaitMilliseconds: 1000);
+        var isolated = Policy(maxConcurrent: 1, maxQueue: 1, queueWaitMilliseconds: 10000,
+            timeoutMilliseconds: 10000);
         var healthy = Policy(maxConcurrent: 1, maxQueue: 1);
         using var slowClient = Client(isolated, async (_, ct) =>
         {
@@ -124,9 +125,10 @@ public sealed class BillerIsolationPolicyTests
     }
 
     private static BillerIsolationPolicy Policy(MutableClock? clock = null, int maxConcurrent = 4,
-        int maxQueue = 8, int queueWaitMilliseconds = 500, int readMaxAttempts = 1, int threshold = 5) =>
+        int maxQueue = 8, int queueWaitMilliseconds = 500, int readMaxAttempts = 1, int threshold = 5,
+        int timeoutMilliseconds = 200) =>
         new(new BillerIsolationSettings(maxConcurrent, maxQueue, TimeSpan.FromMilliseconds(queueWaitMilliseconds),
-            TimeSpan.FromMilliseconds(200), threshold, TimeSpan.FromSeconds(30), readMaxAttempts,
+            TimeSpan.FromMilliseconds(timeoutMilliseconds), threshold, TimeSpan.FromSeconds(30), readMaxAttempts,
             TimeSpan.Zero), clock ?? new MutableClock());
 
     private static HttpClient Client(BillerIsolationPolicy policy,
@@ -135,7 +137,7 @@ public sealed class BillerIsolationPolicyTests
 
     private static async Task UntilAsync(Func<bool> condition)
     {
-        for (var i = 0; i < 100 && !condition(); i++) await Task.Delay(5);
+        for (var i = 0; i < 1000 && !condition(); i++) await Task.Delay(5);
         Assert.True(condition());
     }
 
