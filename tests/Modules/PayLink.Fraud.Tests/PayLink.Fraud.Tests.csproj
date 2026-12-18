@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Modules/Fraud/PayLink.Fraud.csproj" />
+  </ItemGroup>
+</Project>
