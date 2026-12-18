@@ -1,0 +1,4 @@
+services:
+  aquaco:
+    environment:
+      AquaCo__Scenario: AboveBill
