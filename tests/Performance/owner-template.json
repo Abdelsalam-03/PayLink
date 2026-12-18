@@ -1,0 +1,60 @@
+{
+  "name": "owner-template",
+  "baseUrl": "http://127.0.0.1:8080/",
+  "readyPath": "/health/ready",
+  "inquiryPath": "/OWNER_PAYMENTS_INQUIRY_ROUTE",
+  "confirmPath": "/OWNER_PAYMENTS_CONFIRM_ROUTE",
+  "quotePointer": "/value",
+  "quoteTotalPointer": "/value/total/amount",
+  "paymentReferencePointer": "/value/paymentReference",
+  "paymentStatusPointer": "/value/status",
+  "inquiryBody": {
+    "service": { "billerId": "$billerId", "serviceId": "$serviceId" },
+    "inputs": "$inputs",
+    "beneficiary": "$beneficiary"
+  },
+  "confirmBody": {
+    "service": { "billerId": "$billerId", "serviceId": "$serviceId" },
+    "inputs": "$inputs",
+    "beneficiary": "$beneficiary",
+    "acceptedQuote": "$quote",
+    "idempotencyKey": { "value": "$idempotencyKey" }
+  },
+  "billers": {
+    "electroco": {
+      "billerId": "OWNER_ELECTROCO_BILLER_ID",
+      "serviceId": "OWNER_ELECTROCO_SERVICE_ID",
+      "inputs": { "schemaVersion": "1", "fields": { "meterNumber": { "kind": "String", "value": "0012345678" } } },
+      "beneficiary": { "customerAccountId": "$accountId", "mobileNumber": "" },
+      "maxQuotedTotalEgp": 400,
+      "expectedCallbackDelaySeconds": 0
+    },
+    "aquaco": {
+      "billerId": "OWNER_AQUACO_BILLER_ID",
+      "serviceId": "OWNER_AQUACO_SERVICE_ID",
+      "inputs": { "schemaVersion": "1", "fields": { "accountNo": { "kind": "String", "value": "00004127" } } },
+      "beneficiary": { "customerAccountId": "$accountId", "mobileNumber": "" },
+      "maxQuotedTotalEgp": 200,
+      "expectedCallbackDelaySeconds": 0
+    },
+    "topupnet": {
+      "billerId": "OWNER_TOPUPNET_BILLER_ID",
+      "serviceId": "OWNER_TOPUPNET_SERVICE_ID",
+      "inputs": { "schemaVersion": "1", "fields": { "mobile": { "kind": "String", "value": "01000000000" }, "amount": { "kind": "Decimal", "value": 100 } } },
+      "beneficiary": { "customerAccountId": "$accountId", "mobileNumber": "01000000000" },
+      "maxQuotedTotalEgp": 150,
+      "expectedCallbackDelaySeconds": 120
+    }
+  },
+  "weights": { "electroco": 70, "aquaco": 30 },
+  "arrivalRate": 140,
+  "warmupSeconds": 30,
+  "measureSeconds": 60,
+  "drainSeconds": 300,
+  "maxInFlight": 1024,
+  "requestTimeoutSeconds": 15,
+  "maxAccountUsesPerRollingMinute": 4,
+  "seed": 1729,
+  "faultedBiller": null,
+  "stackDescription": "OWNER_FILL_OS_CPU_RAM_POSTGRES_DOTNET_MOCK_SETTINGS"
+}

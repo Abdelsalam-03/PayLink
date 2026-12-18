@@ -1,0 +1,1 @@
+{"runKey":"NFR-EXAMPLE","idempotencyKey":"NFR-EXAMPLE-00000001","paymentReference":"PL-EXAMPLE-001","biller":"electroco","status":"Completed","confirmedAtUtc":"2026-12-17T10:14:20.0000000+00:00","completedAtUtc":"2026-12-17T10:14:23.4500000+00:00","ledgerCommitted":true,"auditCommitted":true,"heldEgp":0,"observedAtUtc":"2026-12-17T10:16:00.0000000+00:00"}

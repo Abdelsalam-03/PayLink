@@ -1,0 +1,14 @@
+{
+  "scenario": "AboveBill",
+  "delayMilliseconds": 3000,
+  "accountNo": "00004127",
+  "invoiceNo": "AQ-INV-520",
+  "quotedDue": "150.00",
+  "currentDueAtExecution": "125.00",
+  "currency": "EGP",
+  "paymentReference": "PL-AQ-HC3-0001",
+  "attemptedPrincipal": "150.00",
+  "providerResultCode": "AQ-102",
+  "canonicalOutcome": "Refused",
+  "canonicalReason": "ABOVE_BILL_AMOUNT"
+}

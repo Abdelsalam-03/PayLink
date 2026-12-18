@@ -17,11 +17,18 @@
     <Project Path="src/Modules/Notifications/PayLink.Notifications.csproj" />
     <Project Path="src/Modules/Reconciliation/PayLink.Reconciliation.csproj" />
   </Folder>
+  <Folder Name="/mocks/">
+    <Project Path="mocks/TopUpNet/PayLink.Mock.TopUpNet.csproj" />
+    <Project Path="mocks/AquaCo/PayLink.Mock.AquaCo.csproj" />
+    <Project Path="mocks/ElectroCo/PayLink.Mock.ElectroCo.csproj" />
+    <Project Path="mocks/TestCo/PayLink.Mock.TestCo.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/PayLink.Tests/PayLink.Tests.csproj" />
     <Project Path="tests/PayLink.Testing/PayLink.Testing.csproj" />
     <Project Path="tests/PayLink.Architecture.Tests/PayLink.Architecture.Tests.csproj" />
     <Project Path="tests/PayLink.Integration.Tests/PayLink.Integration.Tests.csproj" />
+    <Project Path="tests/Performance/PayLink.NfrHarness/PayLink.NfrHarness.csproj" />
   </Folder>
   <Folder Name="/tests/Modules/">
     <Project Path="tests/Modules/PayLink.AccountsWallet.Tests/PayLink.AccountsWallet.Tests.csproj" />

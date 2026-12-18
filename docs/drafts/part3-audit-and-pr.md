@@ -1,0 +1,75 @@
+# Part 3 audit and draft pull request
+
+Audited on 2026-12-17 at `9e50e01` on `feature/biller-platform` (13 commits ahead of `origin/feature/biller-platform` before this uncommitted audit). This document is a review draft, not team sign-off. Scope and acceptance were checked against the student brief §§2.4–2.8, 3–5, `Phase 2 handoff/WORK-DISTRIBUTION.md`, and the current branch. The brief calls for the three named billers, all eight hard cases, 100 payments/s for one minute, outage isolation, a new-biller diff, at least 20 OpenAPI REST endpoints across the team, coverage above 70% on domain logic, three red/green/cleanup histories, five genuine patterns, a runnable Compose stack, and an honest prompt log. The handoff allocates provider acquisition and the HC2/6/8 lead to Part 3; it allocates Payments state to Part 2, money/audit to Part 1, reports to Part 4, and aggregate DevOps to the lead.
+
+## Verified scope matrix
+
+| Item | Current evidence | Actual coverage and next owner action |
+| --- | --- | --- |
+| Catalog FR-6/7 | `src/Modules/Catalog/{Application,Domain,Infrastructure,Presentation}`; `CatalogInputRulesTests`; `CatalogApiTests` | Four local tests pass, five PostgreSQL tests skip. Catalog routes are in OpenAPI. Part 3 reruns DB tests against PostgreSQL 17; lead/Part 1 supplies production admin identity/audit for full HTTP flow. |
+| ElectroCo, AquaCo, TopUpNet FR-15 | Three mock projects/Dockerfiles; three adapters in `src/Modules/Integration/Infrastructure`; `Run-ElectroCoV2.ps1`, `Run-HC3Aqua.ps1`, `Run-LocalProbe.ps1` | Local processes and adapter probes pass. Image builds and combined Compose startup are unverified because the Docker daemon is unavailable. Part 3 reruns them in a Docker-capable environment. |
+| Unique execution, status, timeout FR-13 | `BillerExecutionApi`, `ExecutionRepository`, `RecoveryJobHandlers`, `RecoverySchedule`; `ElectroCoTimeoutTests`, `ExecutionClaimPostgresTests`, `RecoveryTimelineTests` | Component HC2 observes one send and a 10-second timeout for a controlled 12-second response. PostgreSQL claim/recovery tests skip. Part 2 + Part 1 must show the actual processing response, Unknown state, retained full hold and eventual status resolution. |
+| Callback FR-14/HC6 | `TopUpNetCallbackEndpoint`, `TopUpNetCallbackHandler`, `CallbackRepository`; endpoint and PostgreSQL tests | Endpoint test passes: authentic second delivery is acknowledged with 204 and logged. PostgreSQL duplicate/rollback tests skip. Part 2/1/4 must prove one Completed transition, capture, commission and delivery intent. |
+| Settlement FR-26/HC7 | `SettlementDownloader`, `SettlementRepository`, `SettlementReadyV1`, `docs/settlement-handoff.md` | Three live mock feeds and one incomplete-file feed return valid checksums; parser tests pass; PostgreSQL import/outbox test skips. Part 4 must consume pages and show a support-visible mismatch against a Part 2 Failed/Refunded counter-record. No automatic recharge is implemented here. |
+| HC3 refusal fixture | `tests/Fixtures/AquaCo/hc3-refusal.json`, `Run-HC3Aqua.ps1`, `docs/drafts/aquaco-hc3-handoff.md` | Live mock returned invoice `AQ-INV-520` and authoritative `AQ-102` refusal on execution/status. Part 2/1/4 own Failed→Refunded, one release and notification. |
+| HC8 / NFR-4 | `77a7045` adds TestCo mock/adapter/config; `Run-HC8TestCo.ps1` passed; `git diff 77a7045^ 77a7045 --name-only` | The committed addition changes Integration, mock/test/build files only; no other production module or public contract. Full Catalog/API registration remains unavailable without team implementations and PostgreSQL. |
+| NFR-3 isolation | `BillerIsolationHandler`, `BillerIsolationPolicy`, `Run-LocalProbe.ps1`, `artifacts/nfr3/*-metrics.txt` | Healthy and each single-biller outage mode pass direct Integration inquiries: 30/30 per healthy biller, zero healthy-biller failures, zero final waiting. AquaCo delay was intentionally 50 ms for this local probe. Part 2 + Part 3 need the comparable full-payment outage run. |
+| NFR-2 performance | `tests/Performance/PayLink.NfrHarness`, `docs/drafts/nfr2-nfr3-harness-handoff.md` | Synthetic 60×100 analyzer self-test passes. No actual completed-payment throughput was measured; Payments/Wallet routes, funded identities and committed-completion export are absent. Part 2 + Part 1 supply them; Part 3 reruns live and mixed workload. |
+| TDD and patterns | Red test `fc8e489`, ElectroCo mock `a371c66`, green Integration `826e3f7`; Adapter/selector refactor `1292ea5`, `docs/drafts/part3-adapter-factory-refactoring.md` | Genuine adapters and a centralized selector are evidenced. The selector is not claimed as a standalone GoF Factory. Strict consecutive red→green→cleanup history for ElectroCo is not established: `1292ea5` is a later refactor. Lead must collect three genuine feature histories across owners; Part 3 should state this limitation. |
+| ElectroCo v1→v2 | v1 `a371c66` + `826e3f7`; v2 mock `044afea` and Integration `15ea83d`; `Run-ElectroCoV2.ps1` | Live v2 fixture passes signed health/inquiry/execution/status/settlement, exact piaster handling and invalid signatures/amounts. `git diff 77a7045 15ea83d --name-only` changes only Integration production/config, ElectroCo mock, tests, fixture and draft document. No public contract or other production module changed. Team approval of mock-specific wire choices is still needed. |
+
+### Aggregate assignment gates and accountable owner
+
+| Gate | Evidence in this checkout | Owner and next action |
+| --- | --- | --- |
+| At least 20 OpenAPI REST endpoints | Local API document exposes 11 paths, including health and callback; Payments routes are absent. | Lead counts actual operations after Parts 1/2/4 wire their endpoints and captures the generated OpenAPI file. |
+| Domain line coverage above 70% in CI | `.github/workflows/ci.yml` restores, builds, formats, tests and builds the API image, but has no coverage collection/report or domain denominator. | Lead adds a coverage report with explicit domain-only inclusion and verifies the threshold. Each module owner supplies meaningful tests. |
+| Docker/Compose and rollout/rollback | Base `compose.yaml` starts only API and PostgreSQL. This branch adds a proposed `compose.part3.yaml` overlay. CI builds only the API image; no actual Docker daemon is available locally. No verified deployment/rollback record was found. | Lead reviews and integrates the overlay, builds every runnable image, demonstrates local deployment and a safe rollback; Part 3 supports mock configuration. |
+| Initial/evolved architecture and ADRs | Initial/evolved PlantUML diagrams and ten ADR files exist under `docs/architecture/docs`; the current source has only the in-process dispatcher and no running RabbitMQ evolution. The ADR path is nested rather than the brief's suggested `/docs/adr/`. | Part 4 implements and proves the evolved event delivery; lead checks at least three ADRs against alternatives and links the actual diagrams/ADRs from the final report. |
+| Eight hard cases, patterns and TDD | Part 3 has direct HC2/3/6/7/8 fixtures/tests at the component levels shown above. Payments/Wallet/Notifications/Reconciliation assemblies have no tests in this checkout. Only Adapter and the selector refactor have Part 3 pattern notes. | Parts 1/2/4 and lead assemble eight full automated cases, five accurate pattern notes and three genuine red/green/cleanup histories. |
+| Prompt log | `docs/prompt-log.md` contains five Phase 1-era rows; `docs/drafts/prompt-log/member-3.md` now records two verifiable coordinator judgments plus one pending task excerpt. | Coordinator verifies the transcript and adds at least five new Phase 2 entries with five real rejected/fixed suggestions and reasons across the team. |
+
+## Commands and observed results in this audit
+
+| Command | Result |
+| --- | --- |
+| `dotnet restore PayLink.slnx` | Passed; all projects up to date. |
+| `dotnet build PayLink.slnx --no-restore` | First attempt failed to write generated `obj` cache files under the restricted Windows token. Retried with normal workspace permissions: passed, 0 warnings/errors; all four mock projects compiled. The focused timeout-test rebuild also passed. |
+| `dotnet test PayLink.slnx --no-build --logger 'console;verbosity=minimal'` | First run found one intermittent timeout-test failure. After replacing a competing one-second timer with a never-completing provider reply, the rerun passed: 71 passed, 27 skipped, 0 failed across discovered projects. Integration: 62 passed/19 skipped; Catalog: 4 passed/5 skipped; architecture: 4 passed; infrastructure: 3 skipped; API health: 1 passed. Seven other owner test assemblies have no tests yet. Local output: ignored `artifacts/part3-audit/test.log`. |
+| `tests/Fixtures/Run-HostSmoke.ps1` | API health 200, live 200, ready 503 without PostgreSQL, OpenAPI 200 with 11 paths. No payment route is mapped. |
+| `tests/Fixtures/Run-ElectroCoV2.ps1` | Live mock check: 1 passed. |
+| `tests/Fixtures/Run-HC3Aqua.ps1` | SOAP GetBill 200 / `AQ-INV-520`; PayBill and status 200 / `AQ-102`. |
+| `tests/Fixtures/Run-HC8TestCo.ps1` | Live mock/adapter check: 1 passed. |
+| `tests/Fixtures/Settlement/Run-MockFeed.ps1` for ElectroCo, AquaCo, TopUpNet and incomplete ElectroCo | Four HTTP 200 responses, one row each, matching SHA-256 headers; incomplete file reports `closed=False`. |
+| `tests/Fixtures/Isolation/Run-LocalProbe.ps1` | Healthy plus ElectroCo, AquaCo, TopUpNet outage modes: 4/4 tests passed. Each healthy biller served 30/30 inquiries in every mode; no healthy-biller failures in the local probe. |
+| `dotnet run --project tests/Performance/PayLink.NfrHarness/PayLink.NfrHarness.csproj --no-build -- selftest` | Passed two fake HTTP workflow steps and a synthetic 60×100 completion-bucket check. It is explicitly `SAMPLE_ONLY`, not measured throughput. |
+| `docker compose config --quiet`; `docker compose -f compose.yaml -f compose.part3.yaml config --quiet` | Both syntax checks passed. Docker emitted a warning that this Windows token cannot read `~/.docker/config.json`; configuration parsing still returned 0. |
+| `docker compose -f compose.yaml -f compose.part3.yaml build electroco aquaco topupnet` | Blocked before image build: no `docker_engine` pipe. `PAYLINK_TEST_POSTGRES` is unset, so Docker startup, PostgreSQL 17 tests and database-backed readiness could not run locally. |
+
+The first `dotnet format PayLink.slnx --verify-no-changes --no-restore` run found six whitespace violations in the committed NFR harness `CompletionAnalyzer.cs`; `dotnet format whitespace ... --include tests/Performance/PayLink.NfrHarness/CompletionAnalyzer.cs --no-restore` applied only brace/line formatting. The full format gate then passed with exit code 0. The overlay provides only local fixture configuration and awaits the lead's review before incorporation into the shared deployment.
+
+## Handoff checklist
+
+- **Part 3:** Run the skipped Catalog/Integration PostgreSQL tests with `PAYLINK_TEST_POSTGRES` set to disposable PostgreSQL 17 with `CREATEDB`; build all three mock images and start base Compose plus `compose.part3.yaml` on a Docker-capable machine; capture API readiness 200 and mock health; verify v2 mock-specific signing choice with teammates.
+- **Part 2:** Implement Payments inquiry/confirmation, durable T2 call site, Unknown and final outcome handling. Pair on HC2/3/6 and supply the committed Completed export for the NFR harness. Confirm the separate TopUpNet confirmation deadline and settlement comparison cutoff.
+- **Part 1:** Implement wallet holds/capture/release, audit and realistic funded test identities. Verify HC2 held funds, HC3 release, HC6 single capture/commission and NFR-1/5.
+- **Part 4:** Review `docs/settlement-handoff.md`; consume `SettlementReadyV1`, read all import pages, produce HC7 mismatch report. Verify HC3/6 notification effects and broker evolution.
+- **Lead:** Aggregate ≥20 OpenAPI routes, full stack Compose and image builds, CI domain-line coverage >70% and exclusions, initial/evolved architecture evidence and at least three ADRs, pipeline deploy/health/rollback, deployment comparison, three complete TDD histories, five genuine patterns and the 8-minute demo. Obtain actual teammate PR review and sign-off; own merge and `final` tag. Current architecture diagrams/ADRs are design artifacts, not proof that the broker evolution runs.
+- **Coordinator:** Finish `docs/prompt-log.md` with at least five new Phase 2 entries and five *actual* rejected or fixed suggestions and reasons, based on recorded interactions. The member-3 draft is still a TODO; neither a proposed judgment nor the assistant's answer is the coordinator's verdict. Review every committed AI-authored line and ensure the brief's AI-tool commit-message rule is met before PR review.
+
+## Draft PR description (do not publish until reviewed)
+
+**Title:** Part 3: catalog, three biller integrations, recovery, settlement and v2 change
+
+**Summary:** Implements Catalog administration and typed input schema; provider-specific ElectroCo, AquaCo and TopUpNet adapters with runnable local mocks; Integration's one-attempt execution claim, callback evidence, timed status recovery, biller isolation and settlement import. Preserves the original payment reference and module contracts. Adds the TestCo modification fixture, ElectroCo v2 wire change and a reproducible NFR harness. The Part 3 local Compose overlay is proposed for lead integration.
+
+**Verification:** .NET 10 restore/build pass. Current test suite passes after the timeout-test repair (71 passed, 27 skipped; skipped PostgreSQL and opt-in live cases are not claimed). Architecture tests 4/4 pass. Local API/OpenAPI and mock scripts above pass. Base and overlay Compose syntax may be checked without an engine; actual image builds and stack startup still need Docker. NFR-2 has a synthetic analyzer test only; NFR-3 has a direct Integration inquiry probe only.
+
+**Review focus:** Public contracts and provider authority mapping; transaction claim and post-commit dispatch; callback deduplication/outbox; settlement completeness semantics; v2 diff; per-biller isolation. Teammates should review the explicit handoffs and sign off on wire choices and shared Compose changes. PR review, merge and final tag remain with their owners.
+
+## Concise demo segment for Part 3
+
+1. Show `Run-ElectroCoV2.ps1` passing, then one v2 signed inquiry and a 350.00 EGP bill. Explain the exact piaster conversion and the unchanged canonical EGP contract.
+2. Show the AquaCo `AQ-102` refusal fixture, then point to the Payments/Wallet team's failed→refunded flow when it exists. Do not present the direct mock response as a real refund.
+3. Show the second TopUpNet callback returns 204 and is logged as duplicate; point to the pending PostgreSQL/outcome assertions. Show `Run-HC8TestCo.ps1` and its Integration-only production diff.
+4. Use the aggregate team demo to show the full bill payment, refund and pipeline deployment only after Parts 1/2/4 and the lead supply those runnable paths.
