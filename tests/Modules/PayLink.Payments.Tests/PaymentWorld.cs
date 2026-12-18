@@ -67,7 +67,8 @@ internal sealed class PaymentWorld : IAsyncDisposable
     public static async Task<PaymentWorld> CreateAsync()
     {
         var settings = new NpgsqlConnectionStringBuilder(
-            Environment.GetEnvironmentVariable("PAYLINK_TEST_POSTGRES")) { Pooling = false };
+            Environment.GetEnvironmentVariable("PAYLINK_TEST_POSTGRES"))
+        { Pooling = false };
         var admin = NpgsqlDataSource.Create(settings.ConnectionString);
         var name = $"paylink_test_{Guid.NewGuid():N}";
         await using (var create = admin.CreateCommand($"CREATE DATABASE {name}"))
