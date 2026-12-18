@@ -1,0 +1,63 @@
+# Part 3 local integration overlay. Combine with compose.yaml; the lead owns the final stack file.
+services:
+  api:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      PayLink__Integration__Billers__electroco__BillerId: 21db9ef3-bb4b-4f43-8372-c73ad6380001
+      PayLink__Integration__Billers__electroco__ServiceId: 21db9ef3-bb4b-4f43-8372-c73ad6380002
+      PayLink__Integration__Billers__electroco__BaseUrl: http://electroco:8080/
+      PayLink__Integration__Billers__electroco__ApiVersion: "2"
+      PayLink__Integration__Billers__electroco__SigningKey: ${PAYLINK_LOCAL_ELECTRO_SIGNING_KEY:-local-electroco-v2-fixture-key}
+      PayLink__Integration__Billers__electroco__SettlementToken: ${PAYLINK_LOCAL_SETTLEMENT_TOKEN:-local-mock-settlement-token}
+      PayLink__Integration__Billers__aquaco__BillerId: 21db9ef3-bb4b-4f43-8372-c73ad6380003
+      PayLink__Integration__Billers__aquaco__ServiceId: 21db9ef3-bb4b-4f43-8372-c73ad6380004
+      PayLink__Integration__Billers__aquaco__BaseUrl: http://aquaco:8080/
+      PayLink__Integration__Billers__aquaco__SettlementToken: ${PAYLINK_LOCAL_SETTLEMENT_TOKEN:-local-mock-settlement-token}
+      PayLink__Integration__Billers__topupnet__BillerId: 21db9ef3-bb4b-4f43-8372-c73ad6380005
+      PayLink__Integration__Billers__topupnet__ServiceId: 21db9ef3-bb4b-4f43-8372-c73ad6380006
+      PayLink__Integration__Billers__topupnet__BaseUrl: http://topupnet:8080/
+      PayLink__Integration__Billers__topupnet__CallbackSecret: ${PAYLINK_LOCAL_CALLBACK_SECRET:-local-mock-callback-secret}
+      PayLink__Integration__Billers__topupnet__SettlementToken: ${PAYLINK_LOCAL_SETTLEMENT_TOKEN:-local-mock-settlement-token}
+
+  electroco:
+    build:
+      context: .
+      dockerfile: mocks/ElectroCo/Dockerfile
+    environment:
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ElectroCo__ApiVersion: "2"
+      ElectroCo__Scenario: Success
+      ElectroCo__SigningKey: ${PAYLINK_LOCAL_ELECTRO_SIGNING_KEY:-local-electroco-v2-fixture-key}
+      ElectroCo__SettlementToken: ${PAYLINK_LOCAL_SETTLEMENT_TOKEN:-local-mock-settlement-token}
+    ports:
+      - "18081:8080"
+
+  aquaco:
+    build:
+      context: .
+      dockerfile: mocks/AquaCo/Dockerfile
+    environment:
+      ASPNETCORE_HTTP_PORTS: "8080"
+      AquaCo__Scenario: Success
+      AquaCo__DelayMilliseconds: "3000"
+      AquaCo__SettlementToken: ${PAYLINK_LOCAL_SETTLEMENT_TOKEN:-local-mock-settlement-token}
+    ports:
+      - "18082:8080"
+
+  topupnet:
+    build:
+      context: .
+      dockerfile: mocks/TopUpNet/Dockerfile
+    environment:
+      ASPNETCORE_HTTP_PORTS: "8080"
+      TopUpNet__CallbackUrl: http://api:8080/api/v1/callbacks/topupnet
+      TopUpNet__CallbackSecret: ${PAYLINK_LOCAL_CALLBACK_SECRET:-local-mock-callback-secret}
+      TopUpNet__CallbackDelayMilliseconds: ${PAYLINK_LOCAL_CALLBACK_DELAY_MS:-120000}
+      TopUpNet__SettlementToken: ${PAYLINK_LOCAL_SETTLEMENT_TOKEN:-local-mock-settlement-token}
+    volumes:
+      - topupnet_data:/data
+    ports:
+      - "18083:8080"
+
+volumes:
+  topupnet_data:

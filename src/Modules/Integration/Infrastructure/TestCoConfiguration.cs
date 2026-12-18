@@ -1,0 +1,31 @@
+using Microsoft.Extensions.Configuration;
+using PayLink.BuildingBlocks.Contracts.Common;
+
+namespace PayLink.Integration.Infrastructure;
+
+// HC8: a protocol-compatible test biller is added without changing public contracts.
+internal sealed record TestCoConfiguration(ServiceKey? Service, Uri? BaseAddress, TimeSpan Timeout)
+{
+    internal static TestCoConfiguration Read(IConfiguration? configuration)
+    {
+        const string sectionName = "PayLink:Integration:Billers:testco";
+        var section = configuration?.GetSection(sectionName);
+        if (section is null || !section.Exists())
+            return new(null, null, TimeSpan.FromSeconds(10));
+
+        if (!Guid.TryParse(section["BillerId"], out var billerId) || billerId == Guid.Empty ||
+            !Guid.TryParse(section["ServiceId"], out var serviceId) || serviceId == Guid.Empty ||
+            !Uri.TryCreate(section["BaseUrl"], UriKind.Absolute, out var url) ||
+            url.Scheme is not ("http" or "https") || url.UserInfo.Length != 0 ||
+            url.Query.Length != 0 || url.Fragment.Length != 0)
+            throw new InvalidOperationException($"{sectionName} requires IDs and an HTTP(S) BaseUrl.");
+
+        var milliseconds = 10_000;
+        if (section["TimeoutMilliseconds"] is { } text &&
+            (!int.TryParse(text, out milliseconds) || milliseconds <= 0))
+            throw new InvalidOperationException($"{sectionName}:TimeoutMilliseconds must be positive.");
+
+        return new(new ServiceKey(billerId, serviceId), new Uri(url.AbsoluteUri.TrimEnd('/') + "/"),
+            TimeSpan.FromMilliseconds(milliseconds));
+    }
+}
