@@ -22,8 +22,9 @@ public sealed class AuditIntegrationTests
         await migrations.ApplyAsync(default);
         Assert.True(await migrations.IsReadyAsync(default));
 
-        var audit = services.GetRequiredService<IAuditApi>();
-        var coordinator = services.GetRequiredService<ITransactionCoordinator>();
+        using var scope = services.CreateScope();
+        var audit = scope.ServiceProvider.GetRequiredService<IAuditApi>();
+        var coordinator = scope.ServiceProvider.GetRequiredService<ITransactionCoordinator>();
         var actor = new ActorIdentity(Guid.NewGuid(), ActorRole.Customer);
         var financialTransactionId = Guid.NewGuid();
         var paymentReference = "PAY-AUDIT-1001";

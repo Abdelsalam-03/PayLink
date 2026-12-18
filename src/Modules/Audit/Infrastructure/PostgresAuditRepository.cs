@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Text.Json;
 using Npgsql;
+using NpgsqlTypes;
 using PayLink.Audit.Application;
 using PayLink.Audit.Contracts.DTOs;
 using PayLink.Audit.Domain;
@@ -103,18 +104,17 @@ internal sealed class PostgresAuditRepository(PostgresCommandFactory commands) :
             ORDER BY occurred_at_utc DESC, audit_id DESC
             LIMIT @limit;
             """, transaction);
-        command.Parameters.AddWithValue("target_type",
+        command.Parameters.AddWithValue("target_type", NpgsqlDbType.Text,
             hasTarget ? target!.Type : DBNull.Value);
-        command.Parameters.AddWithValue("target_id",
+        command.Parameters.AddWithValue("target_id", NpgsqlDbType.Text,
             hasTarget ? target!.Id : DBNull.Value);
-        command.Parameters.AddWithValue("payment_reference",
+        command.Parameters.AddWithValue("payment_reference", NpgsqlDbType.Text,
             string.IsNullOrWhiteSpace(paymentReference) ? DBNull.Value : paymentReference);
-        command.Parameters.AddWithValue("cursor_time",
+        command.Parameters.AddWithValue("cursor_time", NpgsqlDbType.TimestampTz,
             cursor is null ? DBNull.Value : cursor.Value.OccurredAtUtc.UtcDateTime);
-        command.Parameters.AddWithValue("cursor_audit_id",
+        command.Parameters.AddWithValue("cursor_audit_id", NpgsqlDbType.Uuid,
             cursor is null ? DBNull.Value : cursor.Value.AuditId);
-        command.Parameters.AddWithValue("limit", page.Limit + 1);
-
+        command.Parameters.AddWithValue("limit", NpgsqlDbType.Integer, page.Limit + 1);
         var entries = new List<AuditEntry>();
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
         {

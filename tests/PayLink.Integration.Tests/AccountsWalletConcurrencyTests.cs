@@ -78,42 +78,40 @@ public sealed class AccountsWalletConcurrencyTests
             }
         }
 
-        var wallets = services.GetRequiredService<IWalletApi>();
-        var coordinator = services.GetRequiredService<ITransactionCoordinator>();
         var operationKey1 = new OperationKey("concurrency-hold-1");
         var operationKey2 = new OperationKey("concurrency-hold-2");
 
-        var holdTask1 = coordinator.ExecuteAsync<Result<HoldResult>>(async (transaction, ct) =>
+        async Task<Result<HoldResult>> RunHoldAsync(string paymentRef, OperationKey opKey)
         {
-            var result = await wallets.ReserveFundsAsync(
-                new HoldRequest("PAY-CONCURRENT-1", walletId, new Money(60m), actor, operationKey1),
-                transaction,
-                ct);
-            return result.IsSuccess
-                ? TransactionDecision<Result<HoldResult>>.Commit(result)
-                : TransactionDecision<Result<HoldResult>>.Rollback(result);
-        });
-        var holdTask2 = coordinator.ExecuteAsync<Result<HoldResult>>(async (transaction, ct) =>
-        {
-            var result = await wallets.ReserveFundsAsync(
-                new HoldRequest("PAY-CONCURRENT-2", walletId, new Money(60m), actor, operationKey2),
-                transaction,
-                ct);
-            return result.IsSuccess
-                ? TransactionDecision<Result<HoldResult>>.Commit(result)
-                : TransactionDecision<Result<HoldResult>>.Rollback(result);
-        });
+            using var scope = services.CreateScope();
+            var wallets = scope.ServiceProvider.GetRequiredService<IWalletApi>();
+            var coordinator = scope.ServiceProvider.GetRequiredService<ITransactionCoordinator>();
+            return await coordinator.ExecuteAsync<Result<HoldResult>>(async (transaction, ct) =>
+            {
+                var result = await wallets.ReserveFundsAsync(
+                    new HoldRequest(paymentRef, walletId, new Money(60m), actor, opKey),
+                    transaction,
+                    ct);
+                return result.IsSuccess
+                    ? TransactionDecision<Result<HoldResult>>.Commit(result)
+                    : TransactionDecision<Result<HoldResult>>.Rollback(result);
+            });
+        }
 
-        var holdResults = await Task.WhenAll(holdTask1, holdTask2);
+        var holdResults = await Task.WhenAll(
+            RunHoldAsync("PAY-CONCURRENT-1", operationKey1),
+            RunHoldAsync("PAY-CONCURRENT-2", operationKey2));
+
         Assert.Single(holdResults, result => result.IsSuccess);
         Assert.Single(holdResults, result =>
             result.Value is null && result.Error == ErrorCode.InsufficientFunds);
 
-        var balance = await wallets.GetWalletBalanceAsync(
+        using var verifyScope = services.CreateScope();
+        var verifyWallets = verifyScope.ServiceProvider.GetRequiredService<IWalletApi>();
+        var balance = await verifyWallets.GetWalletBalanceAsync(
             new WalletBalanceQuery(actor, null, walletId));
         Assert.True(balance.IsSuccess);
         Assert.True(balance.Value!.Available.Amount >= 0m);
         Assert.True(balance.Value.Held.Amount >= 0m);
     }
-
 }
