@@ -1,0 +1,52 @@
+@startuml
+title PayLink — Use-Case Diagram (FR-15 to FR-21, plus FR-7, FR-8, FR-9, FR-14, FR-24)
+left to right direction
+actor Customer
+actor Agent
+actor "Support employee" as Support
+actor "Product administrator" as Admin
+actor ElectroCo
+actor AquaCo
+actor TopUpNet
+
+rectangle PayLink {
+  usecase "View biller catalog" as UC1
+  usecase "Inquire bill" as UC2
+  usecase "Pay bill" as UC3
+  usecase "Submit agent-assisted payment" as UC4
+  usecase "Receive asynchronous callback" as UC5
+  usecase "Calculate configured fee" as UC6
+  usecase "Apply promotion fee" as UC7
+  usecase "Check payment and daily limits" as UC8
+  usecase "Check velocity and block state" as UC9
+  usecase "Credit agent commission" as UC10
+  usecase "Search exact payment reference" as UC11
+  usecase "View complete payment history" as UC12
+  usecase "Block or unblock account" as UC13
+  usecase "Configure fee and limit rules" as UC14
+}
+
+Customer --> UC1
+Customer --> UC2
+Customer --> UC3
+Agent --> UC4
+Support --> UC11
+Support --> UC12
+Support --> UC13
+Admin --> UC14
+
+UC2 --> ElectroCo
+UC2 --> AquaCo
+UC3 --> ElectroCo
+UC3 --> AquaCo
+UC3 --> TopUpNet
+TopUpNet --> UC5
+
+UC3 ..> UC6 : <<include>>
+UC3 ..> UC8 : <<include>>
+UC3 ..> UC9 : <<include>>
+UC4 ..> UC3 : <<include>>
+UC7 ..> UC6 : <<extend>> when a promotion is active
+UC10 ..> UC4 : <<extend>> when the payment completes
+UC11 ..> UC12 : <<include>>
+@enduml
